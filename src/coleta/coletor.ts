@@ -181,13 +181,14 @@ function guardar(db: Banco, fonte: Fonte, itens: ItemLido[], agora: Date): numbe
 export interface FiltroDeColeta {
   /** Ignora a espera das fontes que falharam. */
   forcar?: boolean;
-  fonteId?: number;
+  /** Só estas. Vazio lê todas as que estão na hora. */
+  fontes?: readonly number[];
 }
 
-export async function lerFontes(ctx: ContextoColeta, { forcar = false, fonteId }: FiltroDeColeta = {}): Promise<LeituraDeFonte[]> {
+export async function lerFontes(ctx: ContextoColeta, { forcar = false, fontes }: FiltroDeColeta = {}): Promise<LeituraDeFonte[]> {
   const fila = ctx.db
     .todos<Fonte>('select * from fontes where ativa = 1 order by coalesce(tentada_em, \'\'), id')
-    .filter((f) => (fonteId ? f.id === fonteId : forcar || !f.proxima_em || f.proxima_em <= ctx.agora().toISOString()));
+    .filter((f) => (fontes ? fontes.includes(f.id) : forcar || !f.proxima_em || f.proxima_em <= ctx.agora().toISOString()));
   const feitas: LeituraDeFonte[] = [];
   await Promise.all(
     Array.from({ length: 8 }, async () => {

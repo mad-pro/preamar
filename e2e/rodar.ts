@@ -243,7 +243,7 @@ await passo('repositório: endereço errado explica, certo entra com os dados', 
   await pc.goto('/repositorios');
   await pc.getByRole('heading', { name: 'Olhar a fundo' }).waitFor();
   await pc.getByText('1.234 estrelas').waitFor();
-  await pc.getByText('Sem licença: dá para ler').waitFor();
+  await pc.getByText('O GitHub não achou a licença').waitFor();
   await conferir(pc, 'repositorios');
 });
 

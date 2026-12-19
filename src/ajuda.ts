@@ -29,6 +29,9 @@ export const ferramentas: readonly FerramentaDescrita[] = [
   { nome: 'guardar_interesses', faz: 'Salva na sua conta o que interessa e o que é ruído, para filtrar e destacar.', custo: 'Não gasta' },
   { nome: 'salvar_noticia', faz: 'Guarda uma notícia para ler depois, marca como lida ou tira da lista.', custo: 'Não gasta' },
   { nome: 'minhas_salvas', faz: 'Mostra as notícias que você salvou.', custo: 'Não gasta' },
+  { nome: 'adicionar_fonte', faz: 'Soma sites, blogs, canais e projetos às suas fontes. Aceita vários endereços e procura o feed sozinha.', custo: 'Não gasta' },
+  { nome: 'minhas_fontes', faz: 'Lista as fontes que você somou e diz se alguma está falhando.', custo: 'Não gasta' },
+  { nome: 'remover_fonte', faz: 'Tira uma fonte sua, com o que ela trouxe.', custo: 'Não gasta' },
   { nome: 'repositorios', faz: 'Lista os repositórios de IA de código aberto escolhidos pela equipe, com o motivo de cada um.', custo: 'Não gasta' },
   { nome: 'conferir_conexao', faz: 'Confirma que a ligação funciona e registra o horário no portal.', custo: 'Não gasta' },
   { nome: 'falar_com_a_equipe', faz: 'Manda uma mensagem sua, depois que você aprovar o texto.', custo: 'Não gasta' },
@@ -305,6 +308,8 @@ As consultas renovam na data da sua assinatura e não acumulam. Trocar de plano 
       corpo: `
 ## Fontes suas
 Em [Fontes](/fontes), cole o endereço de um site, blog, canal do YouTube ou projeto do GitHub. O ${p} procura o feed e passa a ler junto com as outras. O que vem das suas fontes só aparece para você.
+
+Com o assistente conectado, mande os links de uma vez: "some estes sites às minhas fontes do ${p}".
 
 Nem todo site publica um feed. Se o ${p} não achar, tente o endereço da página de notícias do site.
 

@@ -137,7 +137,7 @@ test('repositório: dados do GitHub entram, envelhecem e não somem quando ele f
   assert.match(alertasDe(listarRepositorios(db)[0]!, agora)[0]!, /Não está mais no GitHub/);
   assert.equal(pedidos, 4);
   const ficha = { problema: null, conferido_em: 'x', licenca: null, arquivado: 0, enviado_em: '2026-01-01T00:00:00Z' } as Repositorio;
-  assert.deepEqual(alertasDe(ficha, AGORA).map((t) => t.split(':')[0]), ['Sem licença', 'Parado há mais de seis meses.']);
+  assert.deepEqual(alertasDe(ficha, AGORA).map((t) => t.split(':')[0]), ['O GitHub não achou a licença', 'Parado há mais de seis meses.']);
 });
 
 test('catálogo: toda fonte entra no banco sem endereço repetido', () => {

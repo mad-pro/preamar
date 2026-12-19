@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { html, raw } from 'hono/html';
 import { aprontar, consultar, historiaVisivel, reabrir, type HistoriaPronta } from '../busca/consultar.ts';
-import { descobrirFonte } from '../coleta/descobrir.ts';
+import { removerFonte, somarFonte } from '../coleta/fontes.ts';
 import type { Fonte } from '../coleta/coletor.ts';
 import { cancelarNoFim, mudarPlano, saldoDe } from '../contas/assinaturas.ts';
 import { ehPlano, planos, precoDe } from '../contas/planos.ts';
@@ -18,7 +18,6 @@ import { ehObjetivo, montarPrompt, objetivos } from '../interesses/prompt.ts';
 import { contarSalvas, ehAcaoDeSalvar, idsSalvos, listarSalvas, mudarSalva } from '../interesses/salvas.ts';
 import { marca } from '../marca.ts';
 import { conexoesDe, criarChave, recursoDe, revogar } from '../oauth/servidor.ts';
-import { ErroDeRede } from '../rede.ts';
 import { alertasDe, licencaDe, listarRepositorios, niveis, type Repositorio } from '../repositorios/repositorios.ts';
 import { dataHora, dataLocal, dataPorExtenso, dataValida, diaDaSemana, HORA, horaTexto, haQuanto, instante, partes, somarDias } from '../tempo.ts';
 import { cortar, plural } from '../texto.ts';
@@ -456,24 +455,15 @@ export function rotasDoPortal(s: Sistema) {
   };
   r.get('/fontes', (c) => telaDeFontes(c));
   r.post('/fontes', async (c) => {
-    const bruto = campo(await formulario(c), 'endereco').trim().slice(0, 500);
-    const u = eu(c);
-    const vaga = () => db.um<{ n: number }>('select count(*) n from fontes where usuario_id = ? and ativa = 1', u.id)!.n < saldoDe(db, u.id, s.agora()).plano.fontes;
-    if (!bruto) return telaDeFontes(c, 'Cole o endereço do site.');
-    if (!vaga()) return telaDeFontes(c, 'Seu plano não tem mais vagas de fonte.', bruto);
-    if (s.limites.fonte.tentar(String(u.id))) return telaDeFontes(c, 'Muitas tentativas em pouco tempo. Espere um pouco.', bruto);
-    let achada;
+    const endereco = campo(await formulario(c), 'endereco');
+    if (s.limites.fonte.tentar(String(eu(c).id))) return telaDeFontes(c, 'Muitas tentativas em pouco tempo. Espere um pouco.', endereco);
     try {
-      achada = await descobrirFonte(s.buscar, bruto);
+      const { id } = await somarFonte(s, { endereco, usuario: eu(c) });
+      void s.agenda.coletar({ fontes: [id] }).catch((e) => console.error('[fonte]', e));
     } catch (e) {
-      if (e instanceof ErroDeRede) return telaDeFontes(c, e.message, bruto);
+      if (e instanceof Aviso) return telaDeFontes(c, e.message, endereco);
       throw e;
     }
-    if (db.um('select 1 from fontes where url = ? and (usuario_id = ? or (usuario_id is null and ativa = 1))', achada.url, u.id)) return telaDeFontes(c, 'Essa fonte já está na lista.', bruto);
-    // O endereço foi buscado na rede no meio do caminho: a vaga é conferida de novo na hora de gravar.
-    const id = db.transacao(() => (vaga() ? db.rodar("insert into fontes (usuario_id, nome, url, site, tipo, nivel, peso, prefixo, criada_em) values (?, ?, ?, ?, ?, 'imprensa', 3, ?, ?)", u.id, achada.nome, achada.url, achada.site, achada.tipo, achada.prefixo, s.agora()).id : 0));
-    if (!id) return telaDeFontes(c, 'Seu plano não tem mais vagas de fonte.', bruto);
-    void s.agenda.coletar({ fonteId: id }).catch((e) => console.error('[fonte]', e));
     return depois(c, '/fontes', 'fonte');
   });
   r.post('/fontes/:id', async (c) => {
@@ -482,12 +472,7 @@ export function rotasDoPortal(s: Sistema) {
     if (!f) return c.notFound();
     const acao = campo(await formulario(c), 'acao');
     if (acao === 'remover') {
-      db.transacao(() => {
-        db.rodar('delete from fontes where id = ?', id);
-        const orfas = 'select id from historias h where usuario_id = ? and not exists (select 1 from publicacoes p where p.historia_id = h.id)';
-        db.rodar(`delete from busca where rowid in (${orfas})`, eu(c).id);
-        db.rodar(`delete from historias where id in (${orfas})`, eu(c).id);
-      });
+      removerFonte(db, eu(c), id);
       return depois(c, '/fontes', 'fonte-fora');
     }
     if (acao === 'ligar' && !f.ativa && db.um<{ n: number }>('select count(*) n from fontes where usuario_id = ? and ativa = 1', eu(c).id)!.n >= saldoDe(db, eu(c).id, s.agora()).plano.fontes) return telaDeFontes(c, 'Seu plano não tem mais vagas de fonte.');

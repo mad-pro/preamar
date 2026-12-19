@@ -122,11 +122,11 @@ export async function atualizarRepositorios({ db, buscar, agora }: { db: Banco; 
 }
 
 const PARADO = 180 * DIA;
-/** O que a pessoa precisa saber antes de usar. Código sem licença pode ser lido, mas não é aberto. */
+/** O que a pessoa precisa saber antes de usar. O GitHub só reconhece licença em arquivo próprio, e há projeto que a declara no texto. */
 export function alertasDe(r: Repositorio, agora: Date): string[] {
   return [
     r.problema,
-    r.conferido_em && !r.problema && !r.licenca ? 'Sem licença: dá para ler, mas não há permissão de uso.' : null,
+    r.conferido_em && !r.problema && !r.licenca ? 'O GitHub não achou a licença: confira no projeto antes de usar.' : null,
     r.licenca === 'NOASSERTION' ? 'Licença própria: leia antes de usar.' : null,
     r.arquivado ? 'Arquivado: não recebe mais mudança.' : null,
     !r.arquivado && r.enviado_em && agora.getTime() - Date.parse(r.enviado_em) > PARADO ? 'Parado há mais de seis meses.' : null,
