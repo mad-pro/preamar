@@ -100,7 +100,7 @@ test('tradução e ficha: um item ruim do lote passa adiante para ser conferido,
   const ficha = { o_que_e: 'Faz algo.', para_quem: 'Para alguém.', precisa: '', cuidado: '' };
   const b = await api(() => mensagem(JSON.stringify(ficha)));
   for (const criar of [redatorAnthropic, redatorMimo]) assert.deepEqual(await criar('claude-opus-5-5', b.cliente).apresentar!(repo), ficha);
-  const iguais = await api(() => mensagem('{"iguais": [2]}'));
+  const iguais = await api(() => mensagem(JSON.stringify({ pares: [{ n: 1, a: 'Orbita limita o Nimbo', b: 'Orbita contrata gente', mesmo: false }, { n: 2, a: 'Orbita limita o Nimbo', b: 'Orbita limita o Nimbo', mesmo: true }] })));
   for (const criar of [redatorAnthropic, redatorMimo]) assert.deepEqual(await criar('claude-opus-5-5', iguais.cliente).comparar!([{ n: 1, a: 'x', b: 'y' }, { n: 2, a: 'x', b: 'z' }]), [2]);
   const c = await api(() => mensagem('{"o_que_e": "só isto"}'));
   await assert.rejects(redatorMimo('mimo-v2.6-pro', c.cliente).apresentar!(repo), /fora do formato: para_quem/);

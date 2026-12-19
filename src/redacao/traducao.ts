@@ -43,6 +43,7 @@ Você recebe uma lista em JSON, quase sempre em inglês. Cada item tem um númer
 
 Como traduzir:
 - Traduza o sentido, e não palavra por palavra. Depois leia o título como quem nunca viu o original: se soar estranho em português, escreva de outro jeito. "A very AI birthday" é "Um aniversário cheio de IA", e não "Um aniversário muito IA".
+- Expressão idiomática vira o que ela quer dizer. "The gloves are off between A and B" é "A e B partem para o confronto", e não "As luvas estão fora".
 - O título não diz mais do que o original. "Users lost track of it" é "usuários deixaram de acompanhar", e não "usuários perderam o controle".
 - Conte só o que está no item. Não complete com o que você sabe de memória.
 - Frases curtas, palavras comuns, voz ativa. Termo técnico só se for necessário, e explicado na mesma frase. Trocas que ajudam: ${glossario}.

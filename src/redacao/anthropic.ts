@@ -6,7 +6,7 @@ import { categorias } from '../historias/categoria.ts';
 import { tipos } from '../historias/tipo.ts';
 import { APRESENTAR, esquemaApresentacao } from '../repositorios/apresentar.ts';
 import { esquemaSintese, esquemaTolerante, INSTRUCOES, RedacaoParada, type Correcao, type Material, type Redator } from './redator.ts';
-import { COMPARAR, esquemaIguais } from './repetidas.ts';
+import { COMPARAR, confirmados, esquemaComparacao } from './repetidas.ts';
 import { esquemaTraducao, TRADUZIR } from './traducao.ts';
 
 // Modelos que aceitam reserva automática quando o filtro de segurança recusa um texto inofensivo.
@@ -56,7 +56,7 @@ export function redatorAnthropic(modelo: string, cliente = new Anthropic({ timeo
     nome: modelo,
     escrever: (material, correcao) => pedir(INSTRUCOES, conversa(material, correcao), esquemaSintese),
     traduzir: async (itens) => (await pedir(TRADUZIR, pedido(itens), esquemaTraducao)).itens,
-    comparar: async (pares) => (await pedir(COMPARAR, pedido(pares), esquemaIguais)).iguais,
+    comparar: async (pares) => confirmados((await pedir(COMPARAR, pedido(pares), esquemaComparacao)).pares),
     apresentar: (r) => pedir(APRESENTAR, pedido(r), esquemaApresentacao),
   };
 }
@@ -69,11 +69,12 @@ const chaves = (o: object) => Object.keys(o).join(' | ');
 const FORMATOS = {
   sintese: soJson(`{"titulo": "até 100 caracteres", "resumo": "2 ou 3 frases curtas", "importa": "1 frase, ou vazio", "categoria": "${chaves(categorias)}", "relevancia": "alta | media | baixa", "tipo": "${chaves(tipos)}"}`),
   traducao: soJson(`{"itens": [{"n": 1, "titulo": "título em português", "resumo": "1 ou 2 frases, ou vazio", "secao": "${chaves(categorias)}", "tipo": "${chaves(tipos)}"}]}\nA lista tem um item para cada item recebido, na mesma ordem.`),
-  iguais: soJson('{"iguais": [2, 7]}\nSe nenhum par contar o mesmo fato: {"iguais": []}'),
+  comparacao: soJson('{"pares": [{"n": 1, "a": "quem fez o quê", "b": "quem fez o quê", "mesmo": false}]}\nA lista tem um item para cada par recebido, na mesma ordem.'),
   apresentacao: soJson('{"o_que_e": "1 ou 2 frases", "para_quem": "1 frase", "precisa": "1 frase, ou vazio", "cuidado": "1 frase, ou vazio"}'),
 };
 /** Um item estragado não derruba os outros do lote: quem chama confere cada um. */
 const loteSolto = z.object({ itens: z.array(z.unknown()) });
+const paresSoltos = z.object({ pares: z.array(z.unknown()) });
 
 function lerJson<T extends z.ZodType>(texto: string, esquema: T): z.output<T> {
   const inicio = texto.indexOf('{');
@@ -115,7 +116,7 @@ export function redatorMimo(modelo: string, cliente: Anthropic): Redator {
     nome: modelo,
     escrever: (material, correcao) => pedir(INSTRUCOES + FORMATOS.sintese, conversa(material, correcao), esquemaTolerante),
     traduzir: async (itens) => (await pedir(TRADUZIR + FORMATOS.traducao, pedido(itens), loteSolto, 6000)).itens,
-    comparar: async (pares) => (await pedir(COMPARAR + FORMATOS.iguais, pedido(pares), esquemaIguais)).iguais,
+    comparar: async (pares) => confirmados((await pedir(COMPARAR + FORMATOS.comparacao, pedido(pares), paresSoltos, 6000)).pares),
     apresentar: (r) => pedir(APRESENTAR + FORMATOS.apresentacao, pedido(r), esquemaApresentacao),
   };
 }

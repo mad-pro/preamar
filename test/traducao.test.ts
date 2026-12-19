@@ -6,7 +6,7 @@ import { itensDe, publicar, reunirEmPortugues, reunirRepetidas, vezAtual, type H
 import { agrupar } from '../src/historias/agrupar.ts';
 import { estrearVigia } from '../src/historias/vigias.ts';
 import { gravarSintese, RedacaoParada, type Redator } from '../src/redacao/redator.ts';
-import type { ParDeNoticias } from '../src/redacao/repetidas.ts';
+import { confirmados, type ParDeNoticias } from '../src/redacao/repetidas.ts';
 import { traduzirPendentes, type ParaTraduzir } from '../src/redacao/traducao.ts';
 import { apresentarPendentes, apresentarRepositorio, limparLeiame, semAusencias, type ParaApresentar } from '../src/repositorios/apresentar.ts';
 import { guardarRepositorio, listarRepositorios } from '../src/repositorios/repositorios.ts';
@@ -198,6 +198,39 @@ test('repetida que a regra só suspeita: o redator desempata, e uma resposta rui
   assert.ok(lidos.at(-1)!.length > 10);
   assert.deepEqual([tudo.foi.size, /todos os pares/.test(tudo.motivo ?? '')], [0, true], 'quem diz sim para tudo não leu');
 });
+
+test('um sim que não se sustenta nas próprias frases não vale', () => {
+  const r = (n: number, a: string, b: string, mesmo: unknown = true) => ({ n, a, b, mesmo });
+  assert.deepEqual(confirmados([
+    r(1, 'Orbita limita uso do Nimbo em escolas', 'Orbita limita uso do Nimbo'), r(2, 'Orbita quer controlar o ritmo', 'Investidores apostam em aceleração'),
+    r(3, 'Orbita limita o Nimbo', 'Orbita limita o Nimbo', false), r(4, 'Orbita limita o Nimbo', 'Orbita limita o Nimbo', 'sim'), { n: 5 }, null,
+  ]), [1]);
+});
+
+test('corrente: duas notícias só entram juntas se o par entre elas também for igual', async () => {
+  const montar = () => {
+    const db = bancoNovo();
+    const h = (t: string, horas: number) => historia(db, t, { idioma: 'pt', quando: em(horas) });
+    return { db, ids: [h('Mistral amplia limites do assistente nas escolas', -6), h('Escolas perdem acesso livre ao robô da Mistral', -5), h('Mistral anima investidores com vendas do assistente para bancos', -4)] as [number, number, number] };
+  };
+  const perguntas: string[][] = [];
+  const com = (iguais: (p: ParDeNoticias) => boolean): Redator => ({ nome: 't', escrever, comparar: async (ps) => (perguntas.push(ps.map((p) => `${p.a} | ${p.b}`)), ps.filter(iguais).map((p) => p.n)) });
+  const tem = (p: ParDeNoticias, x: RegExp, y: RegExp) => (x.test(p.a) && y.test(p.b)) || (x.test(p.b) && y.test(p.a));
+  const [limites, acesso, vendas] = [/limites/, /acesso livre/, /vendas/];
+
+  const um = montar();
+  // A primeira é igual às outras duas, mas as outras duas não são iguais entre si.
+  const { foi } = await reunirRepetidas(um.db, com((p) => tem(p, limites, acesso) || tem(p, limites, vendas)), um.ids);
+  assert.equal(foi.size, 1, 'fica só o par mais parecido');
+  assert.equal(quantas(um.db), 2);
+  assert.equal(perguntas[0]!.length, 2);
+
+  const dois = montar();
+  perguntas.length = 0;
+  assert.equal((await reunirRepetidas(dois.db, com(() => true), dois.ids, new Set([dois.ids[0]]))).foi.size, 2, 'com os três pares iguais, vira uma');
+  assert.ok(perguntas.length === 2 && perguntas[1]!.length === 1 && /acesso livre/.test(perguntas[1]![0]!) && /vendas/.test(perguntas[1]![0]!), 'o par que faltava é perguntado depois');
+});
+const quantas = (db: ReturnType<typeof bancoNovo>) => db.um<{ n: number }>('select count(*) n from historias')!.n;
 
 test('agenda: traduz, compara e junta na mesma passada', async () => {
   const db = bancoNovo();

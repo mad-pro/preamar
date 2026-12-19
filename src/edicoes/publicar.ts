@@ -167,11 +167,8 @@ interface Par {
   s: number;
 }
 
-/**
- * Os pares que podem ser a mesma notícia. Só entra quem tem texto em português (o resumo, a tradução ou o original): aí a
- * que veio em inglês e a que veio em português usam as mesmas palavras. Pelo menos uma das duas é nova.
- */
-function paresPossiveis(db: Banco, ids: readonly number[], novas: ReadonlySet<number>): Par[] {
+/** As que têm texto em português: o resumo, a tradução ou o original. Aí a que veio em inglês e a que veio em português usam as mesmas palavras. */
+function comparaveis(db: Banco, ids: readonly number[]) {
   const r = new Raridade();
   const com = ids.flatMap((id): Comparavel[] => {
     const h = db.um<Historia>('select * from historias where id = ?', id);
@@ -182,11 +179,17 @@ function paresPossiveis(db: Banco, ids: readonly number[], novas: ReadonlySet<nu
     r.somar(t);
     return [{ id, quando: Date.parse(h.primeira_em), escrita: h.sintese_por !== null, texto: cortar(resumo ? `${titulo}. ${resumo}` : titulo, 320), t }];
   });
+  const medir = (a: Comparavel, b: Comparavel): Par => ({ a, b, nomes: emComum(a.t.nomes, b.t.nomes).length, palavras: emComum(a.t.titulo, b.t.titulo).length, s: semelhanca(a.t, b.t, r) });
+  return { com, medir };
+}
+
+/** Os pares que podem ser a mesma notícia. Pelo menos uma das duas é nova. */
+function paresPossiveis({ com, medir }: ReturnType<typeof comparaveis>, novas: ReadonlySet<number>): Par[] {
   return com.flatMap((a, i) =>
     com.slice(i + 1).flatMap((b): Par[] => {
       if ((!novas.has(a.id) && !novas.has(b.id)) || Math.abs(a.quando - b.quando) > 3 * DIA) return [];
-      const [nomes, palavras] = [emComum(a.t.nomes, b.t.nomes).length, emComum(a.t.titulo, b.t.titulo).length];
-      return nomes || palavras >= 2 ? [{ a, b, nomes, palavras, s: semelhanca(a.t, b.t, r) }] : [];
+      // O barato vem antes: quase todo par cai aqui.
+      return emComum(a.t.nomes, b.t.nomes).length || emComum(a.t.titulo, b.t.titulo).length >= 2 ? [medir(a, b)] : [];
     }),
   );
 }
@@ -200,7 +203,7 @@ function juntarPar({ atual, juntar }: ReturnType<typeof reuniao>, { a, b }: Par)
 /** Junta o que a regra garante sozinha. Devolve quem entrou em quem. */
 export function reunirEmPortugues(db: Banco, ids: readonly number[], novas: ReadonlySet<number> = new Set(ids)): Map<number, number> {
   const r = reuniao(db);
-  for (const p of paresPossiveis(db, ids, novas)) {
+  for (const p of paresPossiveis(comparaveis(db, ids), novas)) {
     if (p.palavras < 2 || r.atual(p.a.id) !== p.a.id || r.atual(p.b.id) !== p.b.id) continue;
     if (p.s >= (versoesDiferentes(p.a.t, p.b.t) ? 0.75 : p.nomes ? 0.42 : 0.6)) juntarPar(r, p);
   }
@@ -218,32 +221,63 @@ const PARES_POR_PERGUNTA = 40;
 export async function reunirRepetidas(db: Banco, redator: Redator | null, ids: readonly number[], novas: ReadonlySet<number> = new Set(ids)): Promise<{ foi: Map<number, number>; motivo?: string }> {
   const foi = reunirEmPortugues(db, ids, novas);
   if (!redator?.comparar) return { foi };
-  const pares = paresPossiveis(db, ids, new Set([...novas].map((id) => foi.get(id) ?? id)))
+  const tudo = comparaveis(db, ids);
+  const suspeitos = paresPossiveis(tudo, new Set([...novas].map((id) => foi.get(id) ?? id)))
     .filter((p) => p.s >= SUSPEITA && !versoesDiferentes(p.a.t, p.b.t))
     .sort((x, y) => y.s - x.s)
     .slice(0, PARES_POR_PERGUNTA);
-  if (!pares.length) return { foi };
+  if (!suspeitos.length) return { foi };
+
+  const chave = (a: number, b: number) => (a < b ? `${a} ${b}` : `${b} ${a}`);
+  const respostas = new Map<string, boolean>();
+  const perguntar = async (pares: Par[]) => {
+    const iguais = new Set(await redator.comparar!(pares.map(({ a, b }, n) => ({ n: n + 1, a: a.texto, b: b.texto }))));
+    pares.forEach((p, n) => respostas.set(chave(p.a.id, p.b.id), iguais.has(n + 1)));
+    return pares.filter((_, n) => iguais.has(n + 1));
+  };
   let iguais: Par[];
+  let motivo: string | undefined;
   try {
-    iguais = [...new Set(await redator.comparar(pares.map(({ a, b }, n) => ({ n: n + 1, a: a.texto, b: b.texto }))))].flatMap((n) => pares[n - 1] ?? []);
+    iguais = await perguntar(suspeitos);
+    // Quem responde que todos são iguais não leu.
+    if (iguais.length === suspeitos.length && suspeitos.length > 10) return { foi, motivo: 'A comparação disse que todos os pares são iguais.' };
   } catch (e) {
     return { foi, motivo: (e instanceof Error ? e.message : String(e)).slice(0, 200) };
   }
-  // Quem responde que todos são iguais não leu.
-  if (iguais.length === pares.length && pares.length > 10) return { foi, motivo: 'A comparação disse que todos os pares são iguais.' };
+
+  // A é igual a B e B é igual a C. Antes de juntar as três, falta perguntar de A e C.
+  const grupos: Set<number>[] = [];
+  for (const { a, b } of iguais) {
+    const dele = grupos.filter((g) => g.has(a.id) || g.has(b.id));
+    const junto = new Set([a.id, b.id, ...dele.flatMap((g) => [...g])]);
+    grupos.splice(0, grupos.length, ...grupos.filter((g) => !dele.includes(g)), junto);
+  }
+  const porId = new Map(tudo.com.map((c) => [c.id, c]));
+  const faltam = grupos.flatMap((g) => { const l = [...g]; return l.flatMap((a, i) => l.slice(i + 1).filter((b) => !respostas.has(chave(a, b))).map((b) => tudo.medir(porId.get(a)!, porId.get(b)!))); });
+  if (faltam.length) {
+    try {
+      iguais = [...iguais, ...(await perguntar(faltam.slice(0, PARES_POR_PERGUNTA)))];
+    } catch (e) {
+      motivo = (e instanceof Error ? e.message : String(e)).slice(0, 200);
+    }
+  }
 
   const r = reuniao(db);
+  const membros = new Map<number, number[]>();
+  const deQuem = (id: number) => membros.get(id) ?? [id];
   const existe = (id: number) => Boolean(db.um('select 1 from historias where id = ?', id));
-  for (const p of iguais) {
+  for (const p of iguais.sort((x, y) => y.s - x.s)) {
     const [x, y] = [r.atual(p.a.id), r.atual(p.b.id)];
     // Enquanto o redator lia, a notícia pode ter sumido.
     if (x === y || !existe(x) || !existe(y)) continue;
-    // A é igual a B e B é igual a C. Se mais respostas separam os dois lados do que juntam, ficam separados.
-    const entre = pares.filter((q) => { const [m, n] = [r.atual(q.a.id), r.atual(q.b.id)]; return (m === x && n === y) || (m === y && n === x); });
-    if (entre.filter((q) => iguais.includes(q)).length * 2 >= entre.length) juntarPar(r, p);
+    // Para juntar dois lados, mais da metade dos pares entre eles precisa ser igual. O que não foi respondido conta como não.
+    const entre = deQuem(x).flatMap((m) => deQuem(y).map((n) => respostas.get(chave(m, n)) ?? false));
+    if (entre.filter(Boolean).length * 2 <= entre.length) continue;
+    juntarPar(r, p);
+    membros.set(r.atual(x), [...deQuem(x), ...deQuem(y)]);
   }
   const depois = r.destinos();
-  return { foi: new Map([...[...foi].map(([sai, fica]) => [sai, depois.get(fica) ?? fica] as const), ...depois]) };
+  return { foi: new Map([...[...foi].map(([sai, fica]) => [sai, depois.get(fica) ?? fica] as const), ...depois]), ...(motivo ? { motivo } : {}) };
 }
 
 function escolher<T extends Historia>(lista: T[], assuntosPor: (id: number) => string[]): T[] {
