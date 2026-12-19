@@ -1,0 +1,36 @@
+{
+  "name": "preamar",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Notícias de IA em duas edições por dia, com fonte e data, no navegador ou no seu assistente via MCP",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "node --watch --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/main.ts",
+    "start": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/main.ts",
+    "cli": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/cli.ts",
+    "tipos": "tsc --noEmit",
+    "test": "node --disable-warning=ExperimentalWarning --test --test-reporter=spec \"test/**/*.test.ts\"",
+    "e2e": "node --disable-warning=ExperimentalWarning e2e/rodar.ts",
+    "verificar": "npm run tipos && npm test && npm run e2e"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
+    "@hono/node-server": "^2.1.13",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "fast-xml-parser": "^5.12.1",
+    "hono": "^5.0.3",
+    "marked": "^18.4.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@fontsource-variable/schibsted-grotesk": "^5.3.1",
+    "@fontsource/b612-mono": "^5.3.1",
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@types/node": "^22.20.8",
+    "playwright": "1.66",
+    "typescript": "^7.1.2"
+  }
+}

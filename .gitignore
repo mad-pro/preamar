@@ -1,0 +1,8 @@
+node_modules/
+dados/
+.env
+.env.*
+!.env.example
+e2e/saida/
+*.log
+.DS_Store

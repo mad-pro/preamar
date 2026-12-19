@@ -1,0 +1,239 @@
+import type { Banco } from '../banco/conexao.ts';
+import type { Nivel } from '../coleta/catalogo.ts';
+import { unir } from '../historias/agrupar.ts';
+import { categorias, type Categoria } from '../historias/categoria.ts';
+import type { Evidencia } from '../historias/confianca.ts';
+import { contido, Raridade, semelhanca, tracar } from '../historias/semelhanca.ts';
+import { redigir, type Redator, type ResultadoDaRedacao } from '../redacao/redator.ts';
+import { DIA, HORA, dataLocal, instante, partes, somarDias } from '../tempo.ts';
+import { cortar } from '../texto.ts';
+
+export type Periodo = 'manha' | 'noite';
+export const HORARIOS: Record<Periodo, number> = { manha: 7, noite: 18 };
+export const nomesDePeriodo: Record<Periodo, string> = { manha: 'Edição da manhã', noite: 'Edição da noite' };
+export const ehPeriodo = (v: unknown): v is Periodo => v === 'manha' || v === 'noite';
+
+export interface Vez {
+  data: string;
+  periodo: Periodo;
+  fim: Date;
+}
+
+/** O horário de edição mais recente que já passou. */
+export function vezAtual(agora: Date): Vez {
+  const hoje = dataLocal(agora);
+  const { hora } = partes(agora);
+  const [data, periodo]: [string, Periodo] = hora >= HORARIOS.noite ? [hoje, 'noite'] : hora >= HORARIOS.manha ? [hoje, 'manha'] : [somarDias(hoje, -1), 'noite'];
+  return { data, periodo, fim: instante(data, HORARIOS[periodo]) };
+}
+
+export function proximaVez(agora: Date): Vez {
+  const { data, periodo } = vezAtual(agora);
+  return periodo === 'manha'
+    ? { data, periodo: 'noite', fim: instante(data, HORARIOS.noite) }
+    : { data: somarDias(data, 1), periodo: 'manha', fim: instante(somarDias(data, 1), HORARIOS.manha) };
+}
+
+export interface Edicao {
+  id: number;
+  data: string;
+  periodo: Periodo;
+  inicio: string;
+  fim: string;
+  publicada_em: string;
+  lidas: number;
+  historias: number;
+}
+export interface FonteDoItem {
+  nome: string;
+  nivel: Nivel;
+  titulo: string;
+  url: string;
+  quando: string;
+  estimada: boolean;
+  discussao: string | null;
+}
+export interface ItemDeEdicao {
+  edicao_id: number;
+  posicao: number;
+  historia_id: number | null;
+  secao: Categoria;
+  destaque: number;
+  atualizacao: number;
+  titulo: string;
+  resumo: string;
+  importa: string | null;
+  sintese_por: string | null;
+  evidencia: Evidencia;
+  veiculos: number;
+  quando: string;
+  fontes: string;
+}
+export interface Historia {
+  id: number;
+  usuario_id: number | null;
+  titulo: string;
+  categoria: Categoria;
+  evidencia: Evidencia;
+  veiculos: number;
+  nota: number;
+  primeira_em: string;
+  ultima_em: string;
+  coletada_em: string;
+  sintese_titulo: string | null;
+  sintese_resumo: string | null;
+  sintese_importa: string | null;
+  sintese_relevancia: 'alta' | 'media' | 'baixa' | null;
+  sintese_por: string | null;
+  sintese_em: string | null;
+}
+
+const CANDIDATAS = 40;
+const ITENS = 20;
+const DESTAQUES = 4;
+const NOTA_MINIMA = 6;
+const LIMITE_POR_SECAO: Record<Categoria, number> = { modelos: 8, ferramentas: 8, mercado: 8, pesquisa: 4, analise: 3 };
+
+export function fontesDaHistoria(db: Banco, id: number): FonteDoItem[] {
+  return db
+    .todos<{ nome: string; nivel: Nivel; titulo: string; url: string; quando: string; estimada: number; discussao: string | null }>(
+      `select iif(f.tipo = 'agregado' and p.autor is not null, p.autor || ' (via ' || f.nome || ')', f.nome) nome, f.nivel, p.titulo, p.url, p.publicada_em quando, p.data_estimada = 1 estimada, p.discussao from publicacoes p join fontes f on f.id = p.fonte_id
+        where p.historia_id = ? order by case f.nivel when 'oficial' then 0 when 'pesquisa' then 1 when 'imprensa' then 2 else 3 end, p.publicada_em, p.id`, id,
+    )
+    .map((f) => ({ ...f, estimada: Boolean(f.estimada) }));
+}
+
+/** Sem síntese, mostra o começo do texto da fonte, curto e sempre com o link. */
+export function trechoDe(db: Banco, id: number): string {
+  const p = db.um<{ trecho: string }>(
+    `select p.trecho from publicacoes p join fontes f on f.id = p.fonte_id join historias h on h.id = p.historia_id
+      where p.historia_id = ? and p.trecho <> '' order by p.titulo <> h.titulo, f.peso desc limit 1`, id,
+  );
+  return cortar(p?.trecho ?? '', 260);
+}
+
+export const peso = (h: Historia) => h.nota + (h.sintese_relevancia === 'alta' ? 4 : h.sintese_relevancia === 'baixa' ? -6 : 0);
+
+function candidatas(db: Banco, inicio: Date, fim: Date, anterior: Edicao | undefined): (Historia & { atualizacao: boolean })[] {
+  // Fontes que só informam o dia chegam com hora zero. A folga evita perder a notícia que entrou depois do horário dela.
+  const folga = new Date(inicio.getTime() - 18 * HORA);
+  return db
+    .todos<Historia & { vistos: number | null; selo_antigo: Evidencia | null }>(
+      `select h.*, u.veiculos vistos, u.evidencia selo_antigo from historias h
+         left join (select historia_id, max(veiculos) veiculos, min(evidencia) evidencia from edicao_itens where historia_id is not null group by historia_id) u on u.historia_id = h.id
+        where h.usuario_id is null and h.ultima_em > ? and h.primeira_em <= ? and (h.ultima_em > ? or h.coletada_em > ?)`,
+      folga, fim, inicio, anterior?.publicada_em ?? fim,
+    )
+    .flatMap(({ vistos, selo_antigo, ...h }) => {
+      // Comentário de hoje sobre notícia de três dias atrás não faz dela uma novidade.
+      if (vistos === null) return h.primeira_em > folga.toISOString() ? [{ ...h, atualizacao: false }] : [];
+      // Já saiu antes. Só volta se a confirmação mudou ou se a cobertura cresceu de verdade.
+      const confirmou = selo_antigo === 'uma' && h.evidencia !== 'uma';
+      return confirmou || h.veiculos >= vistos + 2 ? [{ ...h, atualizacao: true }] : [];
+    })
+    .sort((a, b) => peso(b) - peso(a) || b.ultima_em.localeCompare(a.ultima_em));
+}
+
+/** Com tudo em português fica fácil ver que a notícia em inglês e a em português são a mesma. */
+export function reunirPorSintese(db: Banco, ids: number[]): number {
+  const hs = ids.flatMap((id) => db.um<Historia>('select * from historias where id = ? and sintese_por is not null', id) ?? []);
+  const r = new Raridade();
+  const com = hs.map((h) => ({ h, t: tracar(h.sintese_titulo!, h.sintese_resumo!) }));
+  for (const { t } of com) r.somar(t);
+  let unidas = 0;
+  const saiu = new Set<number>();
+  for (let i = 0; i < com.length; i++) {
+    for (let j = i + 1; j < com.length; j++) {
+      const [a, b] = [com[i]!, com[j]!];
+      if (saiu.has(a.h.id) || saiu.has(b.h.id)) continue;
+      if (Math.abs(Date.parse(a.h.primeira_em) - Date.parse(b.h.primeira_em)) > 3 * DIA) continue;
+      const nomes = [...a.t.nomes].some((n) => b.t.nomes.has(n));
+      const c = contido(a.t, b.t, r);
+      if (semelhanca(a.t, b.t, r) < (nomes ? 0.42 : 0.6) || c.palavras < 2) continue;
+      // História que já saiu em edição fica; a outra entra nela.
+      const jaSaiu = (id: number) => Boolean(db.um('select 1 from edicao_itens where historia_id = ? limit 1', id));
+      const [fica, sai] = jaSaiu(b.h.id) && !jaSaiu(a.h.id) ? [b.h, a.h] : [a.h, b.h];
+      if (jaSaiu(sai.id)) continue;
+      unir(db, fica.id, sai.id);
+      saiu.add(sai.id);
+      unidas++;
+    }
+  }
+  return unidas;
+}
+
+function escolher<T extends Historia>(lista: T[], assuntosPor: (id: number) => string[]): T[] {
+  const secoes = new Map<Categoria, number>();
+  const nomes = new Map<string, number>();
+  const escolhidas: T[] = [];
+  for (const h of lista) {
+    if (escolhidas.length >= ITENS) break;
+    if (peso(h) < NOTA_MINIMA) continue;
+    const meus = assuntosPor(h.id);
+    // Um assunto não toma a edição inteira, mesmo em dia de lançamento grande.
+    if ((secoes.get(h.categoria) ?? 0) >= LIMITE_POR_SECAO[h.categoria] || meus.some((n) => (nomes.get(n) ?? 0) >= 6)) continue;
+    secoes.set(h.categoria, (secoes.get(h.categoria) ?? 0) + 1);
+    for (const n of meus) nomes.set(n, (nomes.get(n) ?? 0) + 1);
+    escolhidas.push(h);
+  }
+  return escolhidas;
+}
+
+export interface ContextoDeEdicao {
+  db: Banco;
+  redator: Redator | null;
+  agora: () => Date;
+}
+
+export const edicaoDe = (db: Banco, data: string, periodo: Periodo) => db.um<Edicao>('select * from edicoes where data = ? and periodo = ?', data, periodo);
+export const ultimaEdicao = (db: Banco) => db.um<Edicao>('select * from edicoes order by fim desc limit 1');
+export const itensDe = (db: Banco, edicaoId: number) => db.todos<ItemDeEdicao>('select * from edicao_itens where edicao_id = ? order by posicao', edicaoId);
+
+/** Publica a edição daquele horário. Se já existe, devolve a que existe. Sem notícia nenhuma, não publica. */
+export async function publicar(ctx: ContextoDeEdicao, vez: Vez): Promise<{ edicao: Edicao; nova: boolean; redacao?: ResultadoDaRedacao } | null> {
+  const { db, redator, agora } = ctx;
+  const existente = edicaoDe(db, vez.data, vez.periodo);
+  if (existente) return { edicao: existente, nova: false };
+
+  const anterior = db.um<Edicao>('select * from edicoes where fim < ? order by fim desc limit 1', vez.fim);
+  const inicio = anterior && vez.fim.getTime() - Date.parse(anterior.fim) <= 36 * HORA ? new Date(anterior.fim) : new Date(vez.fim.getTime() - DIA);
+
+  const primeiras = candidatas(db, inicio, vez.fim, anterior).slice(0, CANDIDATAS);
+  const redacao = await redigir(db, redator, primeiras.map((h) => h.id), agora);
+  reunirPorSintese(db, primeiras.map((h) => h.id));
+
+  const assuntosPor = (id: number) =>
+    db.todos<{ chave: string }>("select a.chave from assuntos a join historias_assuntos x on x.assunto_id = a.id where x.historia_id = ? and a.tipo = 'empresa'", id).map((a) => a.chave);
+  const escolhidas = escolher(candidatas(db, inicio, vez.fim, anterior), assuntosPor);
+  if (!escolhidas.length) return null;
+
+  // Destaque pede lastro: entre duas de mesma nota, a que veio de quem fez ou de mais de um veículo vai na frente.
+  const destaques = new Set([...escolhidas].sort((a, b) => peso(b) - (b.evidencia === 'uma' ? 2 : 0) - (peso(a) - (a.evidencia === 'uma' ? 2 : 0))).slice(0, DESTAQUES).map((h) => h.id));
+  const ordem = Object.keys(categorias) as Categoria[];
+  const emOrdem = [
+    ...escolhidas.filter((h) => destaques.has(h.id)),
+    ...escolhidas.filter((h) => !destaques.has(h.id)).sort((a, b) => ordem.indexOf(a.categoria) - ordem.indexOf(b.categoria)),
+  ];
+
+  const edicao = db.transacao(() => {
+    const total = db.um<{ lidas: number; historias: number }>(
+      `select count(*) lidas, count(distinct historia_id) historias from publicacoes p join fontes f on f.id = p.fonte_id
+        where f.usuario_id is null and p.ignorada = 0 and p.publicada_em > ? and p.publicada_em <= ?`, inicio, vez.fim,
+    )!;
+    const { id, mudou } = db.rodar(
+      'insert into edicoes (data, periodo, inicio, fim, publicada_em, lidas, historias) values (?, ?, ?, ?, ?, ?, ?) on conflict do nothing',
+      vez.data, vez.periodo, inicio, vez.fim, agora(), Math.max(total.lidas, emOrdem.length), Math.max(total.historias, emOrdem.length),
+    );
+    if (!mudou) return edicaoDe(db, vez.data, vez.periodo)!;
+    emOrdem.forEach((h, i) => {
+      db.rodar(
+        `insert into edicao_itens (edicao_id, posicao, historia_id, secao, destaque, atualizacao, titulo, resumo, importa, sintese_por, evidencia, veiculos, quando, fontes)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        id, i + 1, h.id, h.categoria, destaques.has(h.id), h.atualizacao, h.sintese_titulo ?? h.titulo, h.sintese_resumo ?? trechoDe(db, h.id), h.sintese_importa,
+        h.sintese_por, h.evidencia, h.veiculos, h.primeira_em, JSON.stringify(fontesDaHistoria(db, h.id)),
+      );
+    });
+    return db.um<Edicao>('select * from edicoes where id = ?', id)!;
+  });
+  return { edicao, nova: true, redacao };
+}

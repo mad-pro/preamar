@@ -1,0 +1,314 @@
+import { planos, precoDe } from './contas/planos.ts';
+import { selos } from './historias/confianca.ts';
+import { marca } from './marca.ts';
+import { recursoDe } from './oauth/servidor.ts';
+
+export interface PaginaDeAjuda {
+  chave: string;
+  titulo: string;
+  resumo: string;
+  grupo: 'Começar' | 'Conectar' | 'Usar' | 'Dúvidas';
+  corpo: string;
+}
+
+export interface FerramentaDescrita {
+  nome: string;
+  faz: string;
+  custo: string;
+}
+export const ferramentas: readonly FerramentaDescrita[] = [
+  { nome: 'comecar', faz: 'Apresenta o serviço, mostra seu plano e sugere o que pedir.', custo: 'Não gasta' },
+  { nome: 'ler_edicao', faz: 'Traz a edição inteira de uma vez, com data, selo e links. Sem data, traz a mais recente.', custo: 'Não gasta' },
+  { nome: 'ultimas', faz: 'Traz o que entrou depois da última edição, ou desde quando você disser.', custo: 'Não gasta' },
+  { nome: 'pesquisar_assunto', faz: 'Procura no acervo por tema, empresa, produto ou pessoa, com período.', custo: '1 consulta quando encontra' },
+  { nome: 'linha_do_tempo', faz: 'Mostra o histórico de um assunto em ordem de data.', custo: 'Não gasta' },
+  { nome: 'meus_vigias', faz: 'Traz o que seus vigias acharam e você ainda não viu.', custo: 'Não gasta' },
+  { nome: 'guardar_interesses', faz: 'Salva na sua conta os temas que interessam, para destacar nas edições.', custo: 'Não gasta' },
+  { nome: 'conferir_conexao', faz: 'Confirma que a ligação funciona e registra o horário no portal.', custo: 'Não gasta' },
+  { nome: 'falar_com_a_equipe', faz: 'Manda uma mensagem sua, depois que você aprovar o texto.', custo: 'Não gasta' },
+  { nome: 'cancelar_assinatura', faz: 'Devolve o link para você confirmar o cancelamento no portal.', custo: 'Não gasta' },
+  { nome: 'ajuda', faz: 'Explica um assunto desta ajuda.', custo: 'Não gasta' },
+];
+
+export function paginasDeAjuda(base: URL): PaginaDeAjuda[] {
+  const mcp = recursoDe(base);
+  const p = marca.nome;
+  const listaDePlanos = Object.values(planos)
+    .map((x) => `| ${x.nome} | ${x.consultas} | ${x.fontes || 'não tem'} | ${x.vigias || 'não tem'} | ${precoDe(x)}${x.centavos ? ' por mês' : ''} |`)
+    .join('\n');
+  return [
+    {
+      chave: 'comecar',
+      titulo: 'Primeiros passos',
+      resumo: 'Da conta criada até a primeira pergunta.',
+      grupo: 'Começar',
+      corpo: `
+O ${p} lê mais de 90 fontes de inteligência artificial o dia todo, junta as notícias repetidas e publica duas edições por dia, às 7h e às 18h de Brasília. Você lê aqui ou pergunta no assistente que já usa.
+
+## 1. Crie a conta
+Use e-mail e senha. Se você recebeu um convite, abra o link dele primeiro.
+
+## 2. Leia a edição
+Em **Hoje** fica a edição mais recente. Em **Agora** fica o que entrou depois dela.
+
+## 3. Ligue seu assistente
+Copie o endereço abaixo e siga o guia do [Claude](/ajuda/claude), do [ChatGPT](/ajuda/chatgpt), do [Gemini](/ajuda/gemini) ou de [outro programa](/ajuda/outros).
+
+\`\`\`
+${mcp}
+\`\`\`
+
+## 4. Conte o que interessa a você
+Cole este pedido no assistente, uma vez só:
+
+> Monte uma lista curta dos temas, ferramentas e empresas que aparecem nos meus projetos. Não inclua nome de cliente. Me mostre a lista e, se eu aprovar, use guardar_interesses do ${p} para salvar.
+
+Depois disso, as edições marcam o que toca na sua lista.`,
+    },
+    {
+      chave: 'selos',
+      titulo: 'Quanto dá para confiar',
+      resumo: 'O que cada selo quer dizer e como ele é calculado.',
+      grupo: 'Começar',
+      corpo: `
+Toda notícia leva um selo. Ele não diz se a notícia é verdadeira. Diz **quem está contando**, para você decidir quanto peso dar.
+
+| Selo | Quando aparece |
+| --- | --- |
+| ${selos.direta.nome} | Quem fez publicou no próprio endereço: o anúncio da empresa, a nota da versão, o artigo dos autores. |
+| ${selos.varias.nome} | Duas redações diferentes ou mais deram a mesma notícia. |
+| ${selos.uma.nome} | Só uma fonte fala disso até agora. |
+
+## A conta é uma regra, não uma opinião
+O selo sai do tipo e da quantidade de fontes. A inteligência artificial que escreve o resumo não escolhe o selo. Comentário e agregador não contam como confirmação, e a mesma redação contada duas vezes vale uma.
+
+## Quando o selo muda
+Se uma notícia de uma fonte só ganha confirmação, ela pode voltar na edição seguinte marcada como **atualização**. A edição antiga fica como foi publicada.
+
+## De onde vem o texto
+O resumo é escrito por inteligência artificial a partir do que as fontes publicaram, e pode errar. Quando ainda não há resumo, você vê o começo do texto original, no idioma dele. O link da fonte está sempre ali. Antes de decidir algo importante, abra o original.`,
+    },
+    {
+      chave: 'claude',
+      titulo: 'Claude',
+      resumo: 'No site, no computador, no celular e no Claude Code.',
+      grupo: 'Conectar',
+      corpo: `
+## No Claude (site e aplicativo)
+1. Abra [claude.ai/customize/connectors](https://claude.ai/customize/connectors).
+2. Escolha **Add** e depois **Add custom connector**.
+3. Cole o endereço abaixo e continue. O Claude reconhece sozinho a forma de entrar.
+
+\`\`\`
+${mcp}
+\`\`\`
+
+4. Clique em **Add** e depois em **Connect**. Entre no ${p} e autorize.
+5. Numa conversa, abra o botão **+** e confira se o ${p} está ligado.
+
+No plano gratuito do Claude cabe um conector personalizado. Em conta de empresa, quem adiciona é a pessoa que administra.
+
+## No Claude Code
+\`\`\`
+claude mcp add --transport http ${marca.chave} ${mcp}
+\`\`\`
+Depois abra o Claude Code, digite \`/mcp\`, escolha **${marca.chave}** e autorize no navegador.
+
+## Teste
+> Use o ${p} e me diga as três notícias de IA mais importantes de hoje, com fonte.`,
+    },
+    {
+      chave: 'chatgpt',
+      titulo: 'ChatGPT',
+      resumo: 'Como plugin com servidor próprio.',
+      grupo: 'Conectar',
+      corpo: `
+1. No ChatGPT, abra **Plugins** e clique no botão de adicionar.
+2. Escolha **Add custom MCP server** (adicionar servidor MCP personalizado).
+3. Em nome, escreva ${p}. No endereço, cole:
+
+\`\`\`
+${mcp}
+\`\`\`
+
+4. Escolha **OAuth**, leia o aviso e continue.
+5. Entre no ${p} e autorize.
+
+Se a opção não aparecer, seu plano ou a administração da sua conta pode não liberar servidores próprios. Em algumas contas o caminho ainda é **Settings**, **Apps**, **Advanced settings**, **Developer mode**.
+
+## Teste
+> Use o ${p} para ler a edição de hoje e separe o que veio direto da fonte do que ainda é uma fonte só.`,
+    },
+    {
+      chave: 'gemini',
+      titulo: 'Gemini',
+      resumo: 'Como conector personalizado.',
+      grupo: 'Conectar',
+      corpo: `
+1. No Gemini, abra a personalização e entre em **Connectors**.
+2. Escolha adicionar um conector **Custom**.
+3. Cole o endereço e avance:
+
+\`\`\`
+${mcp}
+\`\`\`
+
+4. Aceite o aviso, conecte, entre no ${p} e autorize. O pedido pode aparecer com o nome Google.
+5. Salve o conector.
+
+## Teste
+> Pergunte ao ${p} o que entrou depois da última edição.`,
+    },
+    {
+      chave: 'outros',
+      titulo: 'Cursor, n8n e outros',
+      resumo: 'Qualquer programa que fale MCP, com login ou com chave.',
+      grupo: 'Conectar',
+      corpo: `
+## Programas com login
+Procure a opção de servidor MCP remoto e informe o endereço. O programa abre o navegador para você autorizar.
+
+\`\`\`
+${mcp}
+\`\`\`
+
+No Cursor, o arquivo \`.cursor/mcp.json\` fica assim:
+
+\`\`\`
+{ "mcpServers": { "${marca.chave}": { "url": "${mcp}" } } }
+\`\`\`
+
+## Programas sem login
+Para o n8n, um script ou um agente seu, crie uma chave em [Conexões](/conexoes) e mande no cabeçalho:
+
+\`\`\`
+Authorization: Bearer SUA_CHAVE
+\`\`\`
+
+A chave aparece uma vez só. Guarde em local seguro e crie uma para cada programa, assim dá para cortar uma sem derrubar as outras.`,
+    },
+    {
+      chave: 'ferramentas',
+      titulo: 'Ferramentas do assistente',
+      resumo: 'O que cada uma faz e quando gasta consulta.',
+      grupo: 'Usar',
+      corpo: `
+Você não precisa decorar os nomes. Peça com suas palavras e o assistente escolhe. Citar o nome ajuda quando ele hesita.
+
+| Ferramenta | O que faz | Consulta |
+| --- | --- | --- |
+${ferramentas.map((f) => `| \`${f.nome}\` | ${f.faz} | ${f.custo} |`).join('\n')}`,
+    },
+    {
+      chave: 'pedidos',
+      titulo: 'Pedidos que funcionam',
+      resumo: 'Exemplos para copiar e adaptar.',
+      grupo: 'Usar',
+      corpo: `
+## Para começar o dia
+> Leia a edição de hoje do ${p}. Comece pelo que afeta meus projetos e diga o que eu faria diferente por causa disso.
+
+> Me dê a edição da manhã em cinco linhas, cada uma com o link da fonte.
+
+## Para conferir
+> Na edição de hoje, quais notícias têm uma fonte só? O que falta para confirmar cada uma?
+
+## Para ficar em dia
+> O que entrou no ${p} desde a última vez que eu olhei?
+
+> Monte a linha do tempo do Gemini no ${p} e marque o que mudou de preço.
+
+## Para investigar
+> Pesquise no ${p} o que saiu sobre transcrição de áudio no último mês. Quero data, fonte e o que ainda não dá para afirmar.
+
+> Pesquise no ${p}: regulação de IA no Brasil desde novembro.
+
+## Dicas
+- Uma pergunta com várias partes gasta uma consulta só.
+- Diga o período. "Desde junho" e "entre 1 e 5 de dezembro" funcionam.
+- Use o nome exato do produto quando souber.`,
+    },
+    {
+      chave: 'consultas',
+      titulo: 'Consultas e planos',
+      resumo: 'O que conta, o que não conta e quanto vem em cada plano.',
+      grupo: 'Usar',
+      corpo: `
+Ler as edições, as últimas e as linhas do tempo não gasta nada, em nenhum plano. Só a pesquisa livre conta.
+
+## Gasta uma consulta
+Uma pesquisa que encontrou notícias sobre o que você perguntou.
+
+## Não gasta
+- Pesquisa que não encontrou.
+- A mesma pergunta de novo, no mesmo mês de assinatura.
+- As páginas seguintes de um resultado.
+
+## Planos
+| Plano | Consultas por mês | Fontes suas | Vigias | Preço |
+| --- | --- | --- | --- | --- |
+${listaDePlanos}
+
+As consultas renovam na data da sua assinatura e não acumulam. Trocar de plano vale na hora e começa um mês novo.`,
+    },
+    {
+      chave: 'fontes-e-vigias',
+      titulo: 'Suas fontes e seus vigias',
+      resumo: 'Como acompanhar o seu ramo e um tema sem precisar perguntar.',
+      grupo: 'Usar',
+      corpo: `
+## Fontes suas
+Em [Fontes](/fontes), cole o endereço de um site, blog, canal do YouTube ou projeto do GitHub. O ${p} procura o feed e passa a ler junto com as outras. O que vem das suas fontes só aparece para você.
+
+Nem todo site publica um feed. Se o ${p} não achar, tente o endereço da página de notícias do site.
+
+## Vigias
+Em [Vigias](/vigias), escolha um nome e os termos. A cada coleta, toda notícia nova que cita um dos termos entra na lista do vigia. Ele já começa com o que saiu nos últimos sete dias.
+
+Separe os termos por vírgula. Cada um vale como expressão inteira: \`nota fiscal, NF-e, Receita Federal\`.`,
+    },
+    {
+      chave: 'nao-achou',
+      titulo: 'Quando não encontra',
+      resumo: 'O que tentar e como avisar que faltou algo.',
+      grupo: 'Dúvidas',
+      corpo: `
+Se o ${p} não encontra, ele diz que não encontrou e não gasta consulta. Ele não inventa resposta.
+
+## Tente assim
+- Troque o termo geral pelo nome: "Claude Code" em vez de "programa de código".
+- Tire o período ou abra mais.
+- Pergunte uma coisa de cada vez.
+
+## Avise a gente
+Peça ao assistente para usar \`falar_com_a_equipe\` e contar o que você esperava achar, ou escreva em [Suporte](/suporte). Isso mostra qual fonte está faltando.`,
+    },
+    {
+      chave: 'perguntas',
+      titulo: 'Perguntas comuns',
+      resumo: 'Conta, privacidade e limites.',
+      grupo: 'Dúvidas',
+      corpo: `
+## Por que não perguntar direto ao assistente?
+Pode, e às vezes basta. A diferença é que aqui a resposta sai de um acervo com data, fonte e selo, já sem repetição, e você consegue conferir cada item.
+
+## Preciso entender de tecnologia?
+Não. Se você conversa com um assistente, consegue usar. Peça para ele explicar no contexto do seu trabalho.
+
+## Meu assistente manda minhas conversas para vocês?
+Não. O ${p} recebe só o que o assistente escreve no pedido, como a pergunta da pesquisa. Evite pôr dado pessoal ou nome de cliente nela.
+
+## Por quanto tempo guardam minhas perguntas?
+O texto da pergunta fica 30 dias, para melhorar a busca, e depois é apagado. Fica só o registro de que houve uma consulta.
+
+## Como desligo um assistente?
+Em [Conexões](/conexoes), clique em **Desligar**. O acesso dele acaba na hora.
+
+## Como cancelo?
+Em [Conta](/conta), escolha **Cancelar assinatura**. Você usa até o fim do mês que já começou e depois passa para o plano ${planos.praia.nome}.
+
+## Como apago minha conta?
+Em [Conta](/conta), no fim da página. Apaga na hora e não tem volta. Antes, dá para baixar uma cópia dos seus dados.`,
+    },
+  ];
+}
