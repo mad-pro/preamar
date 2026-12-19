@@ -114,6 +114,8 @@ test('seção escolhida pelo redator é conferida', () => {
   assert.equal(ver('modelos', 'Anthropic vai bloquear uso do Claude em pesquisa'), 'mercado');
   assert.equal(ver('modelos', 'Gemini Cobalto chega ao editor', { fontes: [{ titulo: 'Google launches Gemini Cobalto, a fast new model', categoria: null }] }), 'modelos');
   assert.equal(ver('pesquisa', 'Qualquer coisa'), 'pesquisa');
+  assert.equal(ver('analise', 'Guia explica mistura de especialistas', { resumo: 'O modelo tem 1,1 trilhão de parâmetros e usa 55 bilhões por vez.' }), 'analise', 'tamanho de modelo não é dinheiro');
+  assert.equal(ver('analise', 'Orbita paga US$ 5 bilhões por modelo de 2 trilhões de parâmetros'), 'mercado');
 });
 
 test('nota: anúncio com cobertura vale mais que caso de cliente e correção de versão', () => {

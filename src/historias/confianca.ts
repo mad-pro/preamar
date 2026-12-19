@@ -27,7 +27,8 @@ export function dominioOficial(urlCanonica: string): boolean {
 }
 
 export interface VozDaHistoria {
-  fonteId: number;
+  /** Quem fala: o número da fonte ou o nome da redação. */
+  fonteId: number | string;
   nivel: Nivel;
   /** Agregador: o item só aponta para a página de outra pessoa. */
   agregador: boolean;

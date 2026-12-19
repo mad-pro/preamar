@@ -36,6 +36,9 @@ Você recebe, em JSON, os dados do projeto no GitHub e partes do README. Respond
 
 Regras:
 - Conte só o que está no material. Não complete com o que você sabe de memória e não invente requisito.
+- Nunca escreva que o material não diz, não cita ou não traz alguma coisa. Nesse caso o campo fica vazio.
+- Cada campo tem até 220 letras. Escolha o que mais pesa na decisão e deixe o resto de fora.
+- Diga o que o projeto faz para quem usa, e não como ele é por dentro.
 - O README faz propaganda. Tire o elogio e fique com o fato. Desempenho e comparação são sempre "segundo os autores".
 - Não cite número de estrelas, prêmios nem posição em lista.
 - Frases curtas, palavras comuns. Termo técnico explicado na mesma frase. Trocas que ajudam: ${glossario}.
@@ -85,6 +88,10 @@ export function limparLeiame(bruto: string): string {
   return partes.join('\n\n');
 }
 
+/** "O material não cita placa de vídeo" não ajuda ninguém: a frase sai, e o campo pode ficar vazio. */
+const AUSENCIA = /^(?:e |mas )?(?:(?:o|no) (?:material|readme)\b.{0,12}\b)?n[aã]o (?:diz|cita|traz|menciona|informa|fala|especifica|h[aá] (?:men[cç][aã]o|aviso))/iu;
+export const semAusencias = (s: string) => s.split(/(?<=[.;]) /).filter((f) => !AUSENCIA.test(f.trim())).join(' ').replace(/;$/, '.');
+
 export interface ContextoDeApresentacao {
   db: Banco;
   buscar: Buscador;
@@ -105,12 +112,12 @@ export async function apresentarRepositorio({ db, buscar, redator, agora }: Cont
     const texto = leiame.status === 200 ? limparLeiame(leiame.texto) : '';
     if (texto.length < 80 && !r.descricao) throw new Error('O projeto não tem README nem descrição.');
     const a = esquemaApresentacao.parse(await redator.apresentar({ nome: r.nome, descricao: r.descricao, linguagem: r.linguagem, licenca: r.licenca, estrelas: r.estrelas, ultima_mudanca: r.enviado_em?.slice(0, 10) ?? null, leiame: texto }));
-    const campo = (s: string, max: number) => acertarFrase(limpar(s, max));
+    const campo = (s: string, max: number) => acertarFrase(semAusencias(limpar(s, max)));
     const oQueE = campo(a.o_que_e, 420);
     if (oQueE.length < 20) throw new Error('A apresentação veio curta demais.');
     db.rodar(
       'update repositorios set o_que_e = ?, para_quem = ?, precisa = ?, cuidado = ?, apresentado_em = ?, apresentado_tentativas = 0 where id = ?',
-      oQueE, campo(a.para_quem, 260), campo(a.precisa, 260), campo(a.cuidado, 300), agora(), id,
+      oQueE, campo(a.para_quem, 400), campo(a.precisa, 400), campo(a.cuidado, 400), agora(), id,
     );
     return true;
   } catch (e) {

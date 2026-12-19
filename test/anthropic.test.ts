@@ -93,13 +93,15 @@ test('tradução e ficha: um item ruim do lote passa adiante para ser conferido,
   const a = await api(() => mensagem(`Aqui: ${JSON.stringify(lote)}`));
   assert.deepEqual(await redatorMimo('mimo-v2.6-pro', a.cliente).traduzir!([{ n: 1, veiculo: 'V', titulo: 'Right', texto: '' }]), lote.itens);
   const { corpo } = a.pedidos[0]!;
-  assert.match(corpo['system'] as string, /Você traduz notícias[\s\S]*"itens"/);
+  assert.match(corpo['system'] as string, /Você prepara notícias[\s\S]*"itens"[\s\S]*"secao": "modelos \| ferramentas/);
   assert.deepEqual(JSON.parse((corpo['messages'] as { content: string }[])[0]!.content), [{ n: 1, veiculo: 'V', titulo: 'Right', texto: '' }]);
 
   const repo = { nome: 'a/b', descricao: '', linguagem: null, licenca: null, estrelas: 1, ultima_mudanca: null, leiame: 'x' };
   const ficha = { o_que_e: 'Faz algo.', para_quem: 'Para alguém.', precisa: '', cuidado: '' };
   const b = await api(() => mensagem(JSON.stringify(ficha)));
   for (const criar of [redatorAnthropic, redatorMimo]) assert.deepEqual(await criar('claude-opus-5-5', b.cliente).apresentar!(repo), ficha);
+  const iguais = await api(() => mensagem('{"iguais": [2]}'));
+  for (const criar of [redatorAnthropic, redatorMimo]) assert.deepEqual(await criar('claude-opus-5-5', iguais.cliente).comparar!([{ n: 1, a: 'x', b: 'y' }, { n: 2, a: 'x', b: 'z' }]), [2]);
   const c = await api(() => mensagem('{"o_que_e": "só isto"}'));
   await assert.rejects(redatorMimo('mimo-v2.6-pro', c.cliente).apresentar!(repo), /fora do formato: para_quem/);
 });

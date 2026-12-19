@@ -216,3 +216,26 @@ test('vigia acha pelos termos, não repete e não vê fonte de outra pessoa', ()
   assert.equal(rodarVigias(db, [a, b, c, d], AGORA), 0);
   assert.deepEqual(db.todos<{ historia_id: number }>('select historia_id from achados order by 1').map((x) => x.historia_id), [a, c].sort((x, y) => x - y));
 });
+
+test('um link por veículo, e o direto ganha do agregador', () => {
+  const nomes = (...ns: string[]) => umaPorVeiculo(ns.map((nome) => ({ nome }) as FonteDoItem)).map((f) => f.nome);
+  assert.deepEqual(nomes('G1 (via Google Notícias)', 'G1', 'G1', 'UOL (via Google Notícias)', 'UOL (via Google Notícias)', 'Exame'), ['G1', 'UOL (via Google Notícias)', 'Exame']);
+});
+
+test('selo conta a redação conhecida que chega pelo agregador, e não conta site desconhecido nem a mesma duas vezes', () => {
+  const db = bancoNovo();
+  acervo(db);
+  const google = fonte(db, { nome: 'Google Notícias', tipo: 'agregado', nivel: 'comunidade', idioma: 'pt', peso: 1 });
+  const contar = (titulo: string, direta: string | null, autores: string[]) => {
+    const ids = autores.map((autor) => { const id = publicacao(db, google, titulo, { quando: em(-3) }); db.rodar('update publicacoes set autor = ? where id = ?', autor, id); return id; });
+    if (direta) ids.push(publicacao(db, fonte(db, { nome: direta, idioma: 'pt' }), titulo, { quando: em(-4) }));
+    agrupar(db, AGORA);
+    assert.equal(new Set(ids.map((id) => idDe(db, id))).size, 1);
+    const h = db.um<{ evidencia: string; veiculos: number }>('select evidencia, veiculos from historias where id = ?', idDe(db, ids[0]!))!;
+    return [h.evidencia, h.veiculos];
+  };
+  assert.deepEqual(contar('Prefeitura de Natal testa semáforo que conta pedestre', 'Folha de S.Paulo', ['UOL Economia', 'InfoMoney']), ['varias', 3]);
+  assert.deepEqual(contar('Feira de Caruaru ganha tradutor de bolso para turista', null, ['VEJA', 'Times Brasil | CNBC']), ['varias', 2]);
+  assert.deepEqual(contar('Museu de Olinda restaura quadro com robô pintor', null, ['portaldaesquina.com.br', 'Folha da Esquina']), ['uma', 1]);
+  assert.deepEqual(contar('Ônibus de Belém avisa a lotação antes da parada', 'Exame', ['Exame']), ['uma', 1]);
+});

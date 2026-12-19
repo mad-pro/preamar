@@ -3,7 +3,7 @@ import type { Nivel } from '../coleta/catalogo.ts';
 import { reuniao } from '../historias/agrupar.ts';
 import { categorias, type Categoria } from '../historias/categoria.ts';
 import type { Evidencia } from '../historias/confianca.ts';
-import { emComum, Raridade, semelhanca, tracar, versoesDiferentes } from '../historias/semelhanca.ts';
+import { emComum, Raridade, semelhanca, tracar, versoesDiferentes, type Traco } from '../historias/semelhanca.ts';
 import { redigir, type Redator, type ResultadoDaRedacao } from '../redacao/redator.ts';
 import { DIA, HORA, dataLocal, instante, partes, somarDias } from '../tempo.ts';
 import { cortar, idiomaDoTexto } from '../texto.ts';
@@ -107,8 +107,13 @@ export function fontesDaHistoria(db: Banco, id: number): FonteDoItem[] {
     .map((f) => ({ ...f, estimada: Boolean(f.estimada) }));
 }
 
-/** Um link por veículo. O mesmo jornal com duas matérias aparece uma vez; a página da notícia mostra todas. */
-export const umaPorVeiculo = (fontes: readonly FonteDoItem[]): FonteDoItem[] => fontes.filter((f, i) => fontes.findIndex((g) => g.nome === f.nome) === i);
+const veiculoDe = (nome: string) => nome.replace(/ \(via [^)]+\)$/, '');
+/** Um link por veículo, de preferência o direto: "G1 (via Google Notícias)" é o mesmo G1. A página da notícia mostra todos. */
+export const umaPorVeiculo = (fontes: readonly FonteDoItem[]): FonteDoItem[] =>
+  fontes.filter((f) => {
+    const dele = fontes.filter((g) => veiculoDe(g.nome) === veiculoDe(f.nome));
+    return f === (dele.find((g) => g.nome === veiculoDe(g.nome)) ?? dele[0]);
+  });
 
 /** O título que a pessoa lê: o do redator, a tradução ou, na falta dos dois, o original. */
 export const tituloDe = (h: Pick<Historia, 'titulo' | 'sintese_titulo' | 'traducao_titulo'>) => h.sintese_titulo ?? h.traducao_titulo ?? h.titulo;
@@ -146,36 +151,99 @@ function candidatas(db: Banco, inicio: Date, fim: Date, anterior: Edicao | undef
     .sort((a, b) => peso(b) - peso(a) || b.ultima_em.localeCompare(a.ultima_em));
 }
 
+interface Comparavel {
+  id: number;
+  quando: number;
+  /** Já tem o resumo feito com calma. */
+  escrita: boolean;
+  texto: string;
+  t: Traco;
+}
+interface Par {
+  a: Comparavel;
+  b: Comparavel;
+  nomes: number;
+  palavras: number;
+  s: number;
+}
+
 /**
- * Com tudo em português fica fácil ver que a notícia em inglês e a em português são a mesma. Compara as novas com as
- * outras da lista, e só as que têm texto em português: o resumo, a tradução ou o original. Devolve quem entrou em quem.
+ * Os pares que podem ser a mesma notícia. Só entra quem tem texto em português (o resumo, a tradução ou o original): aí a
+ * que veio em inglês e a que veio em português usam as mesmas palavras. Pelo menos uma das duas é nova.
  */
-export function reunirEmPortugues(db: Banco, ids: readonly number[], novas: ReadonlySet<number> = new Set(ids)): Map<number, number> {
+function paresPossiveis(db: Banco, ids: readonly number[], novas: ReadonlySet<number>): Par[] {
   const r = new Raridade();
-  const com = ids.flatMap((id) => {
+  const com = ids.flatMap((id): Comparavel[] => {
     const h = db.um<Historia>('select * from historias where id = ?', id);
     if (!h) return [];
     const [titulo, resumo] = [tituloDe(h), resumoDe(db, h)];
     if (!h.sintese_por && !h.traducao_por && idiomaDoTexto(`${titulo} . ${resumo}`) !== 'pt') return [];
     const t = tracar(titulo, resumo);
     r.somar(t);
-    return [{ id, quando: Date.parse(h.primeira_em), escrita: h.sintese_por !== null, t }];
+    return [{ id, quando: Date.parse(h.primeira_em), escrita: h.sintese_por !== null, texto: cortar(resumo ? `${titulo}. ${resumo}` : titulo, 320), t }];
   });
-  const { atual, juntar, destinos } = reuniao(db);
-  for (let i = 0; i < com.length; i++) {
-    for (let j = i + 1; j < com.length; j++) {
-      const [a, b] = [com[i]!, com[j]!];
-      if ((!novas.has(a.id) && !novas.has(b.id)) || atual(a.id) !== a.id || atual(b.id) !== b.id) continue;
-      // O barato vem antes: quase todo par cai aqui.
-      if (Math.abs(a.quando - b.quando) > 3 * DIA || emComum(a.t.titulo, b.t.titulo).length < 2) continue;
-      const limite = versoesDiferentes(a.t, b.t) ? 0.75 : emComum(a.t.nomes, b.t.nomes).length ? 0.42 : 0.6;
-      if (semelhanca(a.t, b.t, r) < limite) continue;
-      // Entre as duas, fica de preferência a que já tem resumo feito com calma.
-      if (b.escrita && !a.escrita) juntar(b.id, a.id);
-      else juntar(a.id, b.id);
-    }
+  return com.flatMap((a, i) =>
+    com.slice(i + 1).flatMap((b): Par[] => {
+      if ((!novas.has(a.id) && !novas.has(b.id)) || Math.abs(a.quando - b.quando) > 3 * DIA) return [];
+      const [nomes, palavras] = [emComum(a.t.nomes, b.t.nomes).length, emComum(a.t.titulo, b.t.titulo).length];
+      return nomes || palavras >= 2 ? [{ a, b, nomes, palavras, s: semelhanca(a.t, b.t, r) }] : [];
+    }),
+  );
+}
+
+/** Junta o par. Entre as duas, fica de preferência a que já tem resumo feito com calma. */
+function juntarPar({ atual, juntar }: ReturnType<typeof reuniao>, { a, b }: Par) {
+  if (b.escrita && !a.escrita) juntar(atual(b.id), atual(a.id));
+  else juntar(atual(a.id), atual(b.id));
+}
+
+/** Junta o que a regra garante sozinha. Devolve quem entrou em quem. */
+export function reunirEmPortugues(db: Banco, ids: readonly number[], novas: ReadonlySet<number> = new Set(ids)): Map<number, number> {
+  const r = reuniao(db);
+  for (const p of paresPossiveis(db, ids, novas)) {
+    if (p.palavras < 2 || r.atual(p.a.id) !== p.a.id || r.atual(p.b.id) !== p.b.id) continue;
+    if (p.s >= (versoesDiferentes(p.a.t, p.b.t) ? 0.75 : p.nomes ? 0.42 : 0.6)) juntarPar(r, p);
   }
-  return destinos();
+  return r.destinos();
+}
+
+/** Abaixo disto, duas notícias da mesma empresa são outra coisa. Nas repetidas reais, todas ficaram acima. */
+const SUSPEITA = 0.08;
+const PARES_POR_PERGUNTA = 40;
+
+/**
+ * Junta o que a regra garante e pergunta ao redator sobre o que ela só suspeita. Sem redator, ou se ele falhar, vale o que
+ * a regra juntou.
+ */
+export async function reunirRepetidas(db: Banco, redator: Redator | null, ids: readonly number[], novas: ReadonlySet<number> = new Set(ids)): Promise<{ foi: Map<number, number>; motivo?: string }> {
+  const foi = reunirEmPortugues(db, ids, novas);
+  if (!redator?.comparar) return { foi };
+  const pares = paresPossiveis(db, ids, new Set([...novas].map((id) => foi.get(id) ?? id)))
+    .filter((p) => p.s >= SUSPEITA && !versoesDiferentes(p.a.t, p.b.t))
+    .sort((x, y) => y.s - x.s)
+    .slice(0, PARES_POR_PERGUNTA);
+  if (!pares.length) return { foi };
+  let iguais: Par[];
+  try {
+    iguais = [...new Set(await redator.comparar(pares.map(({ a, b }, n) => ({ n: n + 1, a: a.texto, b: b.texto }))))].flatMap((n) => pares[n - 1] ?? []);
+  } catch (e) {
+    return { foi, motivo: (e instanceof Error ? e.message : String(e)).slice(0, 200) };
+  }
+  // Quem responde que todos são iguais não leu.
+  if (iguais.length === pares.length && pares.length > 10) return { foi, motivo: 'A comparação disse que todos os pares são iguais.' };
+
+  const r = reuniao(db);
+  const existe = (id: number) => Boolean(db.um('select 1 from historias where id = ?', id));
+  for (const p of iguais) {
+    const [x, y] = [r.atual(p.a.id), r.atual(p.b.id)];
+    // Enquanto o redator lia, a notícia pode ter sumido.
+    if (x === y || !existe(x) || !existe(y)) continue;
+    // A é igual a B e B é igual a C. Se mais respostas separam os dois lados do que juntam, ficam separados.
+    const entre = pares.filter((q) => { const [m, n] = [r.atual(q.a.id), r.atual(q.b.id)]; return (m === x && n === y) || (m === y && n === x); });
+    if (entre.filter((q) => iguais.includes(q)).length * 2 >= entre.length) juntarPar(r, p);
+  }
+  const depois = r.destinos();
+  return { foi: new Map([...[...foi].map(([sai, fica]) => [sai, depois.get(fica) ?? fica] as const), ...depois]) };
 }
 
 function escolher<T extends Historia>(lista: T[], assuntosPor: (id: number) => string[]): T[] {
@@ -218,7 +286,7 @@ export async function publicar(ctx: ContextoDeEdicao, vez: Vez): Promise<{ edica
   const ids = primeiras.map((h) => h.id);
   const redacao = await redigir(db, redator, ids, agora);
   // Quem recebeu a repetida passou a ter mais fontes: o texto é refeito com todas.
-  if (reunirEmPortugues(db, ids).size && !redacao.parou) {
+  if ((await reunirRepetidas(db, redator, ids)).foi.size && !redacao.parou) {
     const outra = await redigir(db, redator, ids.filter((id) => db.um('select 1 from historias where id = ? and sintese_por is not null', id)), agora);
     redacao.escritas += outra.escritas;
     redacao.falhas += outra.falhas;

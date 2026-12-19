@@ -38,11 +38,16 @@ const FEMININAS = 'OpenAI|Anthropic|Meta|Microsoft|NVIDIA|Nvidia|Apple|Amazon|Mi
 const artigo = (m: string, novo: string) => (m[0] === m[0]!.toUpperCase() ? novo[0]!.toUpperCase() + novo.slice(1) : novo);
 const maiuscula = (antes: string, verbo: string, plural: string) => antes + (verbo[0] === verbo[0]!.toUpperCase() ? plural[0]!.toUpperCase() + plural.slice(1) : plural);
 
+const FEMININO: Record<string, string> = { pelo: 'pela', do: 'da', no: 'na', ao: 'à', um: 'uma', o: 'a' };
+/** Veículos que pedem artigo feminino: a Exame, a BBC. O Exame Nacional é outra coisa. */
+const VEICULAS = String.raw`BBC|CNN|CartaCapital|Folha|Forbes|Bloomberg|Reuters(?! Institute)|VEJA|Veja|WIRED|Wired|Exame(?! (?:Nacional|Unificado|de|do|da)(?!\p{L}))`;
+
 /** Conserta o que tem resposta certa sempre: gênero, plural, grafia e número. Não mexe no sentido. */
 export function acertar(texto: string): string {
   return texto
     .replace(CONCORDANCIA, (_t, antes: string, verbo: string) => `${maiuscula(antes, verbo, PLURAL[verbo.toLowerCase()]!)} `)
-    .replace(/(?<!\p{L})([Pp]elo|[Dd]o|[Nn]o|[Aa]o|[Uu]m|[Oo])(s?) (APIs?)(?!\p{L}| \p{Lu})/gu, (_t, a: string, s: string, api: string) => `${artigo(a, ({ pelo: 'pela', do: 'da', no: 'na', ao: 'à', um: 'uma', o: 'a' } as Record<string, string>)[a.toLowerCase()]!)}${s} ${api}`)
+    .replace(/(?<!\p{L})([Pp]elo|[Dd]o|[Nn]o|[Aa]o|[Uu]m|[Oo])(s?) (APIs?)(?!\p{L}| \p{Lu})/gu, (_t, a: string, s: string, api: string) => `${artigo(a, FEMININO[a.toLowerCase()]!)}${s} ${api}`)
+    .replace(new RegExp(`(?<!\\p{L})([Pp]elo|[Dd]o|[Nn]o|[Aa]o|[Oo]) (${VEICULAS})(?!\\p{L})`, 'gu'), (_t, a: string, nome: string) => `${artigo(a, FEMININO[a.toLowerCase()]!)} ${nome}`)
     .replace(/(?<!\p{L})(pela|da|na|à) (Google|GitHub)(?!\p{L})/giu, (_t, a: string, nome: string) => `${artigo(a, ({ pela: 'pelo', da: 'do', na: 'no', à: 'ao' } as Record<string, string>)[a.toLowerCase()]!)} ${nome}`)
     .replace(/(^|[.!?] )A (Google|GitHub)(?!\p{L})/gu, '$1O $2')
     .replace(/\b([Cc])o-(fund\p{L}+)/gu, '$1o$2')

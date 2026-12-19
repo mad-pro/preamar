@@ -105,7 +105,7 @@ O selo sai do tipo e da quantidade de fontes. A inteligência artificial que esc
 Se uma notícia de uma fonte só ganha confirmação, ela pode voltar na edição seguinte marcada como **atualização**. A edição antiga fica como foi publicada.
 
 ## De onde vem o texto
-O resumo é escrito por inteligência artificial a partir do que as fontes publicaram, e pode errar. O que não entra na edição ganha uma tradução curta, alguns minutos depois de chegar. O link da fonte está sempre ali. Antes de decidir algo importante, abra o original.`,
+O resumo é escrito por inteligência artificial a partir do que as fontes publicaram, e pode errar. O que não entra na edição ganha um resumo curto, traduzido quando é preciso, alguns minutos depois de chegar. O link da fonte está sempre ali. Antes de decidir algo importante, abra o original.`,
     },
     {
       chave: 'claude',
@@ -358,7 +358,7 @@ As consultas renovam na data da sua assinatura e não acumulam. Trocar de plano 
       grupo: 'Usar',
       corpo: `
 ## Fontes suas
-Em [Fontes](/fontes), cole o endereço de um site, blog, canal do YouTube ou projeto do GitHub. O ${p} procura o feed e passa a ler junto com as outras. O que vem das suas fontes só aparece para você. Se a fonte for em outro idioma, o texto passa pela tradução, sem dizer de quem é.
+Em [Fontes](/fontes), cole o endereço de um site, blog, canal do YouTube ou projeto do GitHub. O ${p} procura o feed e passa a ler junto com as outras. O que vem das suas fontes só aparece para você. O texto passa pela inteligência artificial, que traduz, resume e dá a seção, sem dizer de quem é.
 
 Com o assistente conectado, mande os links de uma vez: "some estes sites às minhas fontes do ${p}".
 

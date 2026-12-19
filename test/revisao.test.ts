@@ -16,12 +16,14 @@ test('conserta gênero, plural, grafia e número', () => {
     ['Tem ganhos em codificação agêntica.', 'Tem ganhos em programação com agentes.'],
     ['Lançou dois modelos de peso aberto menores.', 'Lançou dois modelos abertos menores.'],
     ['Custa $0.02 por minuto e US$20 por mês.', 'Custa US$ 0,02 por minuto e US$ 20 por mês.'],
+    ['Segundo o Exame, o repórter do BBC testou.', 'Segundo a Exame, o repórter da BBC testou.'],
   ] as const) assert.equal(acertar(antes), depois);
 });
 
 test('não mexe no que já está certo', () => {
   for (const t of [
     'O aplicativo chega 15 minutos depois e sai dois dias antes.', 'Chegam 15 vozes.', 'O API Gateway ganhou um painel.', 'A API do Google custa US$ 1,50.', 'O fundo tem R$ 1.500 por aluno.',
+    'A nota caiu no Exame Nacional do Ensino Médio, diz o Reuters Institute.', 'Segundo o The Verge, o teste acabou.',
     'O Google lançou o modelo.', 'A versão 2.5 do modelo sai hoje.', 'Na Googleplex, a equipe comemorou.',
   ]) assert.equal(acertarFrase(t), t);
 });

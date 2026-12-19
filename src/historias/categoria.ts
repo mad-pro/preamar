@@ -38,18 +38,23 @@ const FERRAMENTAS =
 // Coluna assinada: "Título | Nome da Pessoa", "Título | Letters", "Opinião: ...".
 const OPINIAO = /\|\s*(?:(?:brief )?letters?|\p{Lu}[\p{L}'’.-]+(?: \p{L}[\p{L}'’.-]+){1,3}(?: and others)?)\s*$|^(?:opini[aã]o|opinion|an[aá]lise|editorial)\s*[:|]/iu;
 
+/** "1,1 trilhão de parâmetros" é tamanho de modelo, e não dinheiro. O que tem cifrão continua valendo. */
+const semTamanho = (t: string) =>
+  /\bparamet(?:ros?|ers?)\b/.test(t) ? t.replace(/(?<![\d.,$]|\$ )\b\d[\d.,]* ?(?:(?:bi|mi|tri)lh(?:ao|oes)|(?:b|m|tr)illion|bi|mi|tri)\b/g, ' ') : t;
+const ehMercado = (t: string) => MERCADO.test(semTamanho(t));
+
 /** Palpite por regra: primeiro o que a fonte é, depois o que o título diz. Quem escreve a síntese pode corrigir. */
 export function categoriaDe(titulo: string, trecho: string, daFonte?: string | null, assuntos: Iterable<Assunto> = []): Categoria {
   const t = normalizar(titulo);
   if (daFonte === 'pesquisa' || daFonte === 'analise') return daFonte;
   if (OPINIAO.test(titulo)) return 'analise';
-  if (MERCADO.test(t)) return 'mercado';
+  if (ehMercado(t)) return 'mercado';
   if (MODELOS.test(t)) return 'modelos';
   if (ehCategoria(daFonte)) return daFonte;
   if (PESQUISA.test(t)) return 'pesquisa';
   if (FERRAMENTAS.test(t)) return 'ferramentas';
   if ([...assuntos].some((a) => a.tipo === 'produto' && a.padrao.test(a.exato ? titulo : t))) return 'ferramentas';
-  return MERCADO.test(normalizar(trecho.slice(0, 300))) ? 'mercado' : 'ferramentas';
+  return ehMercado(normalizar(trecho.slice(0, 300))) ? 'mercado' : 'ferramentas';
 }
 
 interface ParaConferir {
@@ -69,7 +74,7 @@ export function secaoCerta(sugerida: Categoria, { titulo, resumo, confirmada, fo
   if (sugerida === 'modelos' && ![titulo, ...fontes.map((f) => f.titulo)].some((x) => MODELOS.test(normalizar(x)))) return palpite();
   if (sugerida === 'analise') {
     const opiniao = fontes.some((f) => f.categoria === 'analise') || (fontes.length > 0 && fontes.every((f) => OPINIAO.test(f.titulo)));
-    if (!opiniao && (confirmada || MERCADO.test(normalizar(`${titulo} . ${resumo}`)))) return palpite();
+    if (!opiniao && (confirmada || ehMercado(normalizar(`${titulo} . ${resumo}`)))) return palpite();
   }
   return sugerida;
 }

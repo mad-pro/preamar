@@ -7,6 +7,7 @@ import { categoriaDe } from './categoria.ts';
 import { dominioOficial, evidenciaDe } from './confianca.ts';
 import { notaDe } from './nota.ts';
 import { pistasDe, quantias, semQuantias } from './pistas.ts';
+import { redacaoConhecida } from './redacoes.ts';
 import { contido, emComum, Raridade, semelhanca, tracar, uteis, versoesDiferentes, type Traco } from './semelhanca.ts';
 
 interface Linha {
@@ -209,6 +210,8 @@ function quemFica(db: Banco, a: number, b: number): [fica: number, sai: number] 
 
 interface PublicacaoDaHistoria {
   fonte_id: number;
+  nome: string;
+  autor: string | null;
   nivel: Nivel;
   tipo: string;
   peso: number;
@@ -236,12 +239,19 @@ function principalDe(ps: PublicacaoDaHistoria[]): PublicacaoDaHistoria {
 /** Recalcula tudo que deriva das publicações: título, selo, nota, categoria, assuntos e índice de busca. */
 export function refazer(db: Banco, id: number) {
   const ps = db.todos<PublicacaoDaHistoria>(
-    `select p.fonte_id, f.nivel, f.tipo, f.peso, f.categoria, p.url_canonica, p.titulo, p.trecho, p.publicada_em, p.pontos
+    `select p.fonte_id, f.nome, p.autor, f.nivel, f.tipo, f.peso, f.categoria, p.url_canonica, p.titulo, p.trecho, p.publicada_em, p.pontos
        from publicacoes p join fontes f on f.id = p.fonte_id where p.historia_id = ? order by p.publicada_em, p.id`, id,
   );
   if (!ps.length) return void db.rodar('delete from historias where id = ?', id);
   const agregador = (p: PublicacaoDaHistoria) => p.tipo === 'hn' || p.tipo === 'agregado';
-  const { evidencia, veiculos } = evidenciaDe(ps.map((p) => ({ fonteId: p.fonte_id, nivel: p.nivel, agregador: agregador(p), urlCanonica: p.url_canonica })));
+  const { evidencia, veiculos } = evidenciaDe(
+    ps.map((p) => {
+      const redacao = redacaoConhecida(p.tipo === 'agregado' ? (p.autor ?? '') : p.nome);
+      const voz = { fonteId: redacao ?? p.fonte_id, nivel: p.nivel, agregador: agregador(p), urlCanonica: p.url_canonica };
+      // O agregador só entrega o link. Quem deu a notícia foi a redação.
+      return p.tipo === 'agregado' && redacao ? { ...voz, nivel: 'imprensa' as const, agregador: false } : voz;
+    }),
+  );
   const principal = principalDe(ps);
   const achados = new Map<string, Assunto>();
   for (const p of ps) for (const a of assuntosDe(p.titulo, p.trecho)) achados.set(a.chave, a);
@@ -254,9 +264,9 @@ export function refazer(db: Banco, id: number) {
     direta: evidencia === 'direta',
   });
   // A tradução é do título que estava aqui. Se outra fonte passou a ser a principal, ela não vale mais.
-  db.rodar('update historias set traducao_titulo = null, traducao_resumo = null, traducao_por = null, traducao_tentativas = 0 where id = ? and titulo <> ?', id, principal.titulo);
+  db.rodar('update historias set traducao_titulo = null, traducao_resumo = null, traducao_por = null, traducao_tentativas = 0, sintese_tipo = iif(sintese_por is null, null, sintese_tipo) where id = ? and titulo <> ?', id, principal.titulo);
   db.rodar(
-    `update historias set titulo = ?, categoria = iif(sintese_por is null, ?, categoria), evidencia = ?, veiculos = ?, nota = ?, primeira_em = ?, ultima_em = ? where id = ?`,
+    `update historias set titulo = ?, categoria = iif(sintese_por is null and traducao_por is null, ?, categoria), evidencia = ?, veiculos = ?, nota = ?, primeira_em = ?, ultima_em = ? where id = ?`,
     principal.titulo, categoria, evidencia, veiculos, nota, ps[0]!.publicada_em, ps.at(-1)!.publicada_em, id,
   );
   db.rodar('delete from historias_assuntos where historia_id = ?', id);

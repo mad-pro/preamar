@@ -85,7 +85,7 @@ function facetasGerais(db: Banco, historias: readonly Historia[]): Map<number, F
   const faltam: { h: Historia; marca: string }[] = [];
   for (const h of historias) {
     // Muda quando a notícia ganha fonte, resumo, tradução ou seção nova.
-    const marca = `${v.ate}|${h.veiculos}|${h.ultima_em}|${h.sintese_em ?? ''}|${h.categoria}|${tituloDe(h)}`;
+    const marca = `${v.ate}|${h.veiculos}|${h.ultima_em}|${h.sintese_em ?? ''}|${h.categoria}|${h.sintese_tipo ?? ''}|${tituloDe(h)}`;
     const g = memoria.get(h.id);
     if (g?.marca === marca) prontas.set(h.id, g.facetas);
     else faltam.push({ h, marca });

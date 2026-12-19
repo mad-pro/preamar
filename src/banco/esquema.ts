@@ -361,4 +361,11 @@ export const migracoes: readonly string[] = [
     primary key (usuario_id, faceta)
   ) without rowid;
   `,
+  `
+  -- Com qual versão das instruções a tradução foi feita. Quando elas mudam, as notícias recentes são refeitas.
+  alter table historias add column traducao_versao integer not null default 0;
+  update historias set traducao_tentativas = 0 where traducao_por is null;
+  -- As fichas também mudaram de instruções. A antiga fica na tela até a nova chegar.
+  update repositorios set apresentado_em = null;
+  `,
 ];
