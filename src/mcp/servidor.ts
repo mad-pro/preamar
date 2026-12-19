@@ -8,7 +8,7 @@ import { saldoDe } from '../contas/assinaturas.ts';
 import { Limite } from '../contas/limite.ts';
 import { usuarioPorId, type Usuario } from '../contas/usuarios.ts';
 import { agoraDe, assuntoPorNome, edicaoPedida, historiasDoAssunto, minhasNovidades, novosAchados, tocaNosInteresses } from '../edicoes/leitura.ts';
-import { nomesDePeriodo, proximaVez, type FonteDoItem } from '../edicoes/publicar.ts';
+import { nomesDePeriodo, proximaVez, umaPorVeiculo, type FonteDoItem } from '../edicoes/publicar.ts';
 import { categorias, type Categoria } from '../historias/categoria.ts';
 import { selos, type Evidencia } from '../historias/confianca.ts';
 import { marca } from '../marca.ts';
@@ -48,7 +48,7 @@ function escrever(i: ItemEscrito, n: number, agora: Date): string {
     [`Selo: ${selos[i.evidencia].nome}`, categorias[i.categoria], `${estimada ? 'visto em ' : ''}${dataHora(i.quando, agora)}`, ...(i.marcas ?? [])].join(' · '),
     i.resumo,
     i.importa && `Por que importa: ${i.importa}`,
-    `Fontes: ${i.fontes.slice(0, 6).map(ligacao).join(', ')}`,
+    `Fontes: ${umaPorVeiculo(i.fontes).slice(0, 6).map(ligacao).join(', ')}`,
   ]
     .filter(Boolean)
     .join('\n');

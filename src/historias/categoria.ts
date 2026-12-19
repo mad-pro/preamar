@@ -9,6 +9,15 @@ export const categorias = {
   analise: 'Análise e opinião',
 } as const;
 export type Categoria = keyof typeof categorias;
+
+/** O que entra em cada seção. É o que o redator recebe e o que o portal segue. */
+export const definicoes: Record<Categoria, string> = {
+  modelos: 'lançamento, atualização, preço ou avaliação de um modelo de IA. Não basta a notícia citar um modelo.',
+  ferramentas: 'recurso, aplicativo, integração, API ou infraestrutura que alguém já usa ou vai usar.',
+  pesquisa: 'estudo, artigo científico ou experimento com método e resultado.',
+  mercado: 'empresas, dinheiro, contratações e demissões, processos na justiça, leis, governo, eleições, segurança pública e regras de uso que uma empresa impõe.',
+  analise: 'só coluna assinada, ensaio, entrevista ou relato pessoal. Notícia sobre algo polêmico não é opinião.',
+};
 export const ehCategoria = (v: unknown): v is Categoria => typeof v === 'string' && Object.hasOwn(categorias, v);
 
 const MODELOS = new RegExp(
@@ -20,7 +29,7 @@ const MODELOS = new RegExp(
   ].join('|'),
 );
 const MERCADO =
-  /\b(?:fund(?:ing|ed)?|raises?|raised|valuation|billion|million|[\d.]+ ?(?:bi|mi)|bilh(?:ao|oes)|bilionari\w+|milh(?:ao|oes)|acqui\w+|compra|investi\w+|ipo|stock|shares|acoes|lawsuit|sues?|sued|suing|processa|court|judge|justica|tribunal|congress\w*|camara|senate|senado|deputad\w+|governo|government|ftc|regulat\w+|regulacao|marco legal|ai act|antitrust|antitruste|bans?|banned|law|laws|lei|layoffs?|demiss\w+|demite\w*|resign\w*|steps? down|renuncia|ceo|revenue|receita|export|tariffs?|pentagon|union|sindicato|copyright|trump|xi|g20)\b|\$\d/;
+  /\b(?:fund(?:ing|ed)?|raises?|raised|valuation|billion|million|[\d.]+ ?(?:bi|mi)|bilh(?:ao|oes)|bilionari\w+|milh(?:ao|oes)|acqui\w+|compra|investi\w+|ipo|stock|shares|acoes|lawsuit|sues?|sued|suing|processa(?:d[oa]s?|m)?|processo (?:diz|acusa|contra|na justica)|acao judicial|court|judge|justica|tribunal|congress\w*|camara|senate|senado|deputad\w+|governo|government|ftc|regulat\w+|regulacao|marco legal|ai act|antitrust|antitruste|bans?|banned|law|laws|lei|layoffs?|demiss\w+|demite\w*|resign\w*|steps? down|quits?|renuncia|elections?|voters?|eleic\w+|eleitor\w*|vai bloquear|bloqueia|proib\w+|ceo|revenue|receita|export|tariffs?|pentagon|union|sindicato|copyright|trump|xi|g20)\b|\$\d/;
 const PESQUISA = /\b(?:paper|stud(?:y|ies)|estudos?|arxiv|benchmark\w*|datasets?|researchers (?:find|found|show|say|built|develop)\w*|pesquisadores)\b/;
 const FERRAMENTAS =
   /\b(?:sdk|api|cli|plugins?|extension|changelog|release|developers?|desenvolvedor\w*|coding|codex|copilot|agents?|agentes?|assistente|mcp|workflows?|integrat\w+|codigo aberto|kubernetes|deploy\w*|inference|apps?|windows|voz|voice|now available|ja esta disponivel)\b/;
@@ -40,4 +49,26 @@ export function categoriaDe(titulo: string, trecho: string, daFonte?: string | n
   if (FERRAMENTAS.test(t)) return 'ferramentas';
   if ([...assuntos].some((a) => a.tipo === 'produto' && a.padrao.test(a.exato ? titulo : t))) return 'ferramentas';
   return MERCADO.test(normalizar(trecho.slice(0, 300))) ? 'mercado' : 'ferramentas';
+}
+
+interface ParaConferir {
+  titulo: string;
+  resumo: string;
+  /** Saiu direto de quem fez ou em mais de um veículo. Nos dois casos é notícia, e não a opinião de alguém. */
+  confirmada: boolean;
+  fontes: readonly { titulo: string; categoria: string | null }[];
+}
+
+/** Confere a seção que o redator escolheu. Só corrige os dois enganos comuns: notícia em "opinião" e assunto qualquer em "modelos". */
+export function secaoCerta(sugerida: Categoria, { titulo, resumo, confirmada, fontes }: ParaConferir): Categoria {
+  const palpite = () => {
+    const c = categoriaDe(titulo, resumo, fontes.length > 0 && fontes.every((f) => f.categoria === 'pesquisa') ? 'pesquisa' : null);
+    return c === 'analise' ? 'mercado' : c;
+  };
+  if (sugerida === 'modelos' && ![titulo, ...fontes.map((f) => f.titulo)].some((x) => MODELOS.test(normalizar(x)))) return palpite();
+  if (sugerida === 'analise') {
+    const opiniao = fontes.some((f) => f.categoria === 'analise') || (fontes.length > 0 && fontes.every((f) => OPINIAO.test(f.titulo)));
+    if (!opiniao && (confirmada || MERCADO.test(normalizar(`${titulo} . ${resumo}`)))) return palpite();
+  }
+  return sugerida;
 }

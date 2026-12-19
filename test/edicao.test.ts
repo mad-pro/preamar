@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Agenda } from '../src/edicoes/agenda.ts';
 import { agoraDe, edicaoPedida } from '../src/edicoes/leitura.ts';
-import { itensDe, publicar, vezAtual } from '../src/edicoes/publicar.ts';
-import { agrupar } from '../src/historias/agrupar.ts';
+import { itensDe, publicar, umaPorVeiculo, vezAtual, type FonteDoItem } from '../src/edicoes/publicar.ts';
+import { agrupar, reunirPorPistas, unir } from '../src/historias/agrupar.ts';
 import { estrearVigia, rodarVigias } from '../src/historias/vigias.ts';
-import { gravarSintese, RedacaoParada, type Redator, type Sintese } from '../src/redacao/redator.ts';
+import { gravarSintese, materialDe, RedacaoParada, redigir, type Redator, type Sintese } from '../src/redacao/redator.ts';
 import { acervo, AGORA, bancoNovo, em, fonte, historia, publicacao } from './apoio.ts';
 
 const sintese = (titulo: string, p: Partial<Sintese> = {}): Sintese => ({ titulo, resumo: 'A empresa contou o que mudou e quando começa a valer.', importa: 'Quem usa paga menos.', categoria: 'ferramentas', relevancia: 'media', ...p });
@@ -76,6 +76,70 @@ test('com redator, junta a mesma notícia em dois idiomas e usa o texto novo', a
   assert.equal(JSON.parse(iguais[0]!.fontes).length, 2);
   assert.equal(iguais[0]!.evidencia, 'varias');
   assert.ok(redacao!.escritas > 0);
+});
+
+const idDe = (db: ReturnType<typeof bancoNovo>, publicacaoId: number) => db.um<{ h: number }>('select historia_id h from publicacoes where id = ?', publicacaoId)!.h;
+
+test('nome próprio raro junta a mesma notícia contada em dois idiomas', () => {
+  const db = bancoNovo();
+  acervo(db);
+  const pt = publicacao(db, fonte(db, { idioma: 'pt' }), 'Padeiro de Olinda deixa o Grok cuidar do forno', { quando: em(-6), trecho: 'O teste de Caio Brandt durou uma semana.' });
+  const en = publicacao(db, fonte(db), 'Grok Ran a Bakery Oven for Seven Days', { quando: em(-4), trecho: 'According to the owner, Caio Brandt, no bread was burned.' });
+  const r = agrupar(db, AGORA);
+  assert.equal(idDe(db, pt), idDe(db, en));
+  assert.ok(r.mexidas.has(idDe(db, pt)) && r.mexidas.size === 1);
+  assert.equal(db.um<{ evidencia: string }>('select evidencia from historias where id = ?', idDe(db, pt))!.evidencia, 'varias');
+  assert.equal(reunirPorPistas(db, AGORA).size, 0, 'rodar de novo não muda nada');
+});
+
+test('figura pública, mesma fonte e empresa diferente não juntam', () => {
+  const db = bancoNovo();
+  acervo(db);
+  const trecho = 'O senador Caio Brandt falou sobre o caso.';
+  const tres = ['Senado ouve NVIDIA sobre chips', 'NVIDIA perde contrato no Canadá', 'Ações da NVIDIA sobem na sexta'].map((t) => publicacao(db, fonte(db, { idioma: 'pt' }), t, { trecho }));
+  const jornal = fonte(db, { idioma: 'pt' });
+  const mesma = ['Meta abre loja em Natal', 'Multa contra a Meta cai pela metade'].map((t) => publicacao(db, jornal, t, { trecho: 'Foto de Lia Torres.' }));
+  const outras = ['Apple adia relógio', 'Mistral contrata cem pessoas'].map((t) => publicacao(db, fonte(db, { idioma: 'pt' }), t, { trecho: 'Segundo Rui Sampaio, do banco.' }));
+  agrupar(db, AGORA);
+  for (const grupo of [tres, mesma, outras]) assert.equal(new Set(grupo.map((p) => idDe(db, p))).size, grupo.length);
+});
+
+test('repetida que já saiu duas vezes é unida, e a edição publicada só muda o link', async () => {
+  const db = bancoNovo();
+  acervo(db);
+  const a = historia(db, 'Grok vence torneio de xadrez em Manaus', { quando: em(-6), peso: 5 });
+  const b = historia(db, 'Chess club crowns a chatbot as champion', { quando: em(-5), peso: 5 });
+  const { edicao } = (await publicar(ctx(db), vezAtual(AGORA)))!;
+  const antes = itensDe(db, edicao.id);
+  unir(db, a, b);
+  const depois = itensDe(db, edicao.id);
+  assert.deepEqual(depois.map((i) => i.titulo), antes.map((i) => i.titulo));
+  assert.equal(depois.filter((i) => i.historia_id === a).length, 2);
+});
+
+test('resumo é refeito quando chegam mais fontes, e a principal vai na frente', async () => {
+  const db = bancoNovo();
+  const id = historia(db, 'Grok Cobalto chega ao editor de código', { quando: em(-6), nivel: 'oficial', peso: 1 });
+  let vezes = 0;
+  const r: Redator = { nome: 'teste', escrever: async (m) => (vezes++, sintese(`Versão ${vezes} com ${m.fontes.length} fontes`)) };
+  const escrever = () => redigir(db, r, [id], () => AGORA);
+  await escrever();
+  await escrever();
+  assert.equal(vezes, 1, 'sem novidade não escreve de novo');
+  publicacao(db, fonte(db, { nivel: 'comunidade' }), 'Grok Cobalto chega ao editor de código, o que achei', { quando: em(-5) });
+  agrupar(db, AGORA);
+  await escrever();
+  assert.equal(vezes, 1, 'comentário não é fonte nova');
+  publicacao(db, fonte(db, { peso: 5 }), 'xAI lança Grok Cobalto, que chega ao editor de código e ao aplicativo', { quando: em(-4) });
+  agrupar(db, AGORA);
+  await escrever();
+  assert.equal(vezes, 2);
+  assert.match(materialDe(db, id).fontes[0]!.titulo, /^xAI lança/);
+});
+
+test('o mesmo jornal aparece uma vez na lista de fontes', () => {
+  const f = (nome: string, url: string) => ({ nome, url }) as FonteDoItem;
+  assert.deepEqual(umaPorVeiculo([f('Jornal A', '1'), f('Jornal A', '2'), f('Jornal B', '3')]).map((x) => x.url), ['1', '3']);
 });
 
 test('falha do redator não segura a edição', async () => {

@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import type { ConfigDaRedacao } from '../config.ts';
 import { categorias } from '../historias/categoria.ts';
-import { esquemaSintese, INSTRUCOES, RedacaoParada, type Material, type Redator, type Sintese } from './redator.ts';
+import { esquemaSintese, INSTRUCOES, RedacaoParada, type Correcao, type Material, type Redator, type Sintese } from './redator.ts';
 
 // Modelos que aceitam reserva automática quando o filtro de segurança recusa um texto inofensivo.
 const COM_RESERVA = /^claude-(?:fable-5-[12]|opus-5(?:-5)?|sonnet-5-5)$/;
@@ -18,17 +18,26 @@ function traduzir(e: unknown, modelo: string): unknown {
 }
 const pedido = ({ selo, fontes }: Material) => JSON.stringify({ selo, fontes });
 
+/** O material e, na segunda vez, o texto anterior com o que precisa mudar. */
+const conversa = (m: Material, c?: Correcao): { role: 'user' | 'assistant'; content: string }[] => [
+  { role: 'user', content: pedido(m) },
+  ...(c ? [
+    { role: 'assistant' as const, content: JSON.stringify(c.anterior) },
+    { role: 'user' as const, content: `Reescreva com estas correções e mantenha o resto, no mesmo formato e sem acrescentar fatos:\n${c.problemas.map((p) => `- ${p}`).join('\n')}` },
+  ] : []),
+];
+
 export function redatorAnthropic(modelo: string, cliente = new Anthropic({ timeout: 90_000 })): Redator {
   return {
     nome: modelo,
-    async escrever(material) {
+    async escrever(material, correcao) {
       try {
         const r = await cliente.beta.messages.parse({
           model: modelo,
           max_tokens: 8000,
           system: INSTRUCOES,
           output_config: { effort: 'low', format: betaZodOutputFormat(esquemaSintese) },
-          messages: [{ role: 'user', content: pedido(material) }],
+          messages: conversa(material, correcao),
           ...(COM_RESERVA.test(modelo) ? { betas: ['server-side-fallback-2026-07-01' as const], fallbacks: 'default' as const } : {}),
         });
         if (r.stop_reason === 'refusal') throw new Error('O modelo recusou o texto.');
@@ -67,7 +76,7 @@ function lerJson(texto: string): Sintese {
 export function redatorMimo(modelo: string, cliente: Anthropic): Redator {
   return {
     nome: modelo,
-    async escrever(material) {
+    async escrever(material, correcao) {
       const tentar = async () => {
         const r = await cliente.messages.create({
           model: modelo,
@@ -75,7 +84,7 @@ export function redatorMimo(modelo: string, cliente: Anthropic): Redator {
           system: INSTRUCOES + FORMATO,
           // Resumo curto não precisa de raciocínio longo, que aqui vem ligado e é cobrado como saída.
           thinking: { type: 'disabled' },
-          messages: [{ role: 'user', content: pedido(material) }],
+          messages: conversa(material, correcao),
         });
         if (r.stop_reason === 'max_tokens') throw new Error('A resposta veio incompleta.');
         return lerJson(r.content.map((b) => (b.type === 'text' ? b.text : '')).join(''));

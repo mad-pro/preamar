@@ -6,6 +6,7 @@ import { assuntosDe, type Assunto } from './assuntos.ts';
 import { categoriaDe } from './categoria.ts';
 import { dominioOficial, evidenciaDe } from './confianca.ts';
 import { notaDe } from './nota.ts';
+import { pistasDe } from './pistas.ts';
 import { contido, emComum, Raridade, semelhanca, tracar, versoesDiferentes, type Traco } from './semelhanca.ts';
 
 interface Linha {
@@ -20,6 +21,7 @@ interface Linha {
   ligacoes: string;
   tipo: string;
   nivel: Nivel;
+  idioma: string;
   autor: string | null;
 }
 export interface Candidata {
@@ -29,6 +31,7 @@ export interface Candidata {
   quando: number;
   lancamento: boolean;
   nivel: Nivel;
+  idioma: string;
   ligacoes: Set<string>;
   traco: Traco;
 }
@@ -53,13 +56,15 @@ export function mesmaHistoria(a: Candidata, b: Candidata, r: Raridade): number {
   if (c.palavras >= 2 && c.parte >= 0.62 && (nomes || versao || c.parte >= 0.9)) return Math.max(s, 0.3) + 0.1;
   const perto = Math.abs(a.quando - b.quando) < 36 * HORA;
   if (perto && nomes >= 2 && s >= 0.2) return s + 0.1;
+  // Em idiomas diferentes só nomes e números coincidem, então a mesma notícia dá uma semelhança bem menor.
+  if (perto && a.idioma !== b.idioma && nomes >= 1 && s >= 0.17 && c.palavras >= 3 && c.parte >= 0.5) return s;
   // Duas empresas falando do mesmo produto costumam ser dois posts diferentes. Duas redações, a mesma notícia.
   const redacoes = a.nivel === 'imprensa' && b.nivel === 'imprensa';
   if (redacoes && perto && nomes >= 1 && s >= 0.25 && c.palavras >= 3 && c.parte >= 0.33) return s;
   return 0;
 }
 
-const CAMPOS = `p.id, p.fonte_id, p.historia_id, f.usuario_id, p.url_canonica, p.titulo, p.trecho, p.publicada_em, p.ligacoes, p.autor, f.tipo, f.nivel
+const CAMPOS = `p.id, p.fonte_id, p.historia_id, f.usuario_id, p.url_canonica, p.titulo, p.trecho, p.publicada_em, p.ligacoes, p.autor, f.tipo, f.nivel, f.idioma
   from publicacoes p join fontes f on f.id = p.fonte_id`;
 
 const candidata = (l: Linha): Candidata => ({
@@ -68,6 +73,7 @@ const candidata = (l: Linha): Candidata => ({
   quando: Date.parse(l.publicada_em),
   lancamento: l.tipo === 'lancamentos',
   nivel: l.nivel,
+  idioma: l.idioma,
   ligacoes: new Set(JSON.parse(l.ligacoes) as string[]),
   traco: tracar(l.titulo, l.trecho),
 });
@@ -126,7 +132,46 @@ export function agrupar(db: Banco, agora: Date): { criadas: number; juntadas: nu
     }
     for (const id of mexidas) refazer(db, id);
   });
-  return { criadas, juntadas: novas.length - criadas, mexidas };
+  const reunidas = reunirPorPistas(db, agora);
+  for (const [sai, fica] of reunidas) if (mexidas.delete(sai)) mexidas.add(fica);
+  return { criadas, juntadas: novas.length - criadas + reunidas.size, mexidas };
+}
+
+/**
+ * Junta histórias que o texto não denuncia, quase sempre por estarem em idiomas diferentes.
+ * Vale quando duas redações falam da mesma empresa no título e citam a mesma pista, e nenhuma outra história a cita.
+ * Pista que aparece em três ou mais é figura pública ou valor repetido, e não prova nada. Devolve quem entrou em quem.
+ */
+export function reunirPorPistas(db: Banco, agora: Date): Map<number, number> {
+  const ls = db.todos<Linha>(
+    `select ${CAMPOS} where f.usuario_id is null and p.ignorada = 0 and p.historia_id is not null and f.nivel <> 'comunidade' and f.tipo not in ('lancamentos', 'artigos') and p.publicada_em > ?
+      order by p.publicada_em, p.id`, new Date(agora.getTime() - 14 * DIA),
+  );
+  const porPista = new Map<string, { l: Linha; nomes: Set<string> }[]>();
+  for (const l of ls) {
+    const citacao = { l, nomes: tracar(l.titulo, '').nomes };
+    for (const p of pistasDe(l.titulo, l.trecho, l.idioma)) porPista.set(p, [...(porPista.get(p) ?? []), citacao]);
+  }
+  const foi = new Map<number, number>();
+  const atual = (id: number): number => (foi.has(id) ? atual(foi.get(id)!) : id);
+  for (const citacoes of porPista.values()) {
+    const ids = [...new Set(citacoes.map((c) => atual(c.l.historia_id!)))];
+    if (ids.length !== 2) continue;
+    const [a, b] = ids.map((id) => citacoes.filter((c) => atual(c.l.historia_id!) === id)) as [typeof citacoes, typeof citacoes];
+    const casa = a.some((x) => b.some((y) =>
+      x.l.fonte_id !== y.l.fonte_id && Math.abs(Date.parse(x.l.publicada_em) - Date.parse(y.l.publicada_em)) <= 3 * DIA && emComum(x.nomes, y.nomes).length > 0));
+    if (!casa) continue;
+    const [fica, sai] = quemFica(db, ids[0]!, ids[1]!);
+    unir(db, fica, sai);
+    foi.set(sai, fica);
+  }
+  return new Map([...foi.keys()].map((id) => [id, atual(id)]));
+}
+
+/** Fica a que já saiu em edição. Se as duas saíram, ou nenhuma, fica a primeira. */
+export function quemFica(db: Banco, a: number, b: number): [fica: number, sai: number] {
+  const saiu = (id: number) => Boolean(db.um('select 1 from edicao_itens where historia_id = ? limit 1', id));
+  return saiu(b) && !saiu(a) ? [b, a] : [a, b];
 }
 
 interface PublicacaoDaHistoria {
@@ -206,6 +251,8 @@ export function unir(db: Banco, fica: number, sai: number) {
   db.transacao(() => {
     db.rodar('update publicacoes set historia_id = ? where historia_id = ?', fica, sai);
     db.rodar('insert or ignore into achados (vigia_id, historia_id, criado_em, visto_em) select vigia_id, ?, criado_em, visto_em from achados where historia_id = ?', fica, sai);
+    // A edição publicada guarda o texto dela, mas o link passa a abrir a história que ficou.
+    db.rodar('update edicao_itens set historia_id = ? where historia_id = ?', fica, sai);
     db.rodar('delete from busca where rowid = ?', sai);
     db.rodar('delete from historias where id = ?', sai);
     refazer(db, fica);

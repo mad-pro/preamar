@@ -77,6 +77,17 @@ test('MiMo: pede JSON no texto, sem recurso que ele não tem, e confere o que vo
   }
 });
 
+test('correção leva o texto anterior e o que mudar, nos dois formatos', async () => {
+  for (const criar of [redatorAnthropic, redatorMimo]) {
+    const a = await api(() => mensagem(JSON.stringify(certa)));
+    await criar('claude-opus-5-5', a.cliente).escrever(material, { anterior: certa as never, problemas: ['"kernel" aparece sem explicação.'] });
+    const ms = a.pedidos[0]!.corpo['messages'] as { role: string; content: string }[];
+    assert.deepEqual(ms.map((m) => m.role), ['user', 'assistant', 'user']);
+    assert.deepEqual(JSON.parse(ms[1]!.content), certa);
+    assert.match(ms[2]!.content, /- "kernel" aparece/);
+  }
+});
+
 test('a chave preenchida escolhe o provedor, e a do Token Plan é recusada', () => {
   const r = (env: Record<string, string>) => lerConfig(env).redacao;
   assert.deepEqual(r({}), { ligada: false, provedor: 'anthropic', modelo: 'claude-opus-5-5' });

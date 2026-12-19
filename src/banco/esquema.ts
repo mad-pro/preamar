@@ -272,4 +272,6 @@ export const migracoes: readonly string[] = [
   );
   create index execucoes_tarefa on execucoes(tarefa, inicio);
   `,
+  // Quantas fontes existiam quando o resumo foi escrito. Chegando mais, ele é refeito.
+  'alter table historias add column sintese_fontes integer;',
 ];

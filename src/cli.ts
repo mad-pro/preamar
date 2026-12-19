@@ -9,7 +9,7 @@ import { Agenda } from './edicoes/agenda.ts';
 import { agoraDe } from './edicoes/leitura.ts';
 import { itensDe, reunirPorSintese, ultimaEdicao, vezAtual } from './edicoes/publicar.ts';
 import { criarRedator } from './redacao/anthropic.ts';
-import { gravarSintese, INSTRUCOES, materialDe } from './redacao/redator.ts';
+import { escreverRevisado, gravarSintese, INSTRUCOES, materialDe } from './redacao/redator.ts';
 import { criarBuscador } from './rede.ts';
 
 const AJUDA = `Uso: npm run cli -- <comando>
@@ -63,7 +63,7 @@ try {
     for (const { id } of ids) {
       const material = materialDe(db, id);
       const inicio = Date.now();
-      const s = await redator.escrever(material);
+      const s = await escreverRevisado(redator, material);
       console.log(`\n${material.fontes.map((f) => `${f.veiculo}: ${f.titulo}`).join('\n')}\n  > ${s.titulo}\n  > ${s.resumo}\n  > Por que importa: ${s.importa || '(vazio)'}\n  > ${s.categoria}, relevância ${s.relevancia}, ${((Date.now() - inicio) / 1000).toFixed(1)} s`);
     }
   } else if (comando === 'redacao') {

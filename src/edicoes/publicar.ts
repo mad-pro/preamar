@@ -1,6 +1,6 @@
 import type { Banco } from '../banco/conexao.ts';
 import type { Nivel } from '../coleta/catalogo.ts';
-import { unir } from '../historias/agrupar.ts';
+import { quemFica, unir } from '../historias/agrupar.ts';
 import { categorias, type Categoria } from '../historias/categoria.ts';
 import type { Evidencia } from '../historias/confianca.ts';
 import { contido, Raridade, semelhanca, tracar } from '../historias/semelhanca.ts';
@@ -103,6 +103,9 @@ export function fontesDaHistoria(db: Banco, id: number): FonteDoItem[] {
     .map((f) => ({ ...f, estimada: Boolean(f.estimada) }));
 }
 
+/** Um link por veículo. O mesmo jornal com duas matérias aparece uma vez; a página da notícia mostra todas. */
+export const umaPorVeiculo = (fontes: readonly FonteDoItem[]): FonteDoItem[] => fontes.filter((f, i) => fontes.findIndex((g) => g.nome === f.nome) === i);
+
 /** Sem síntese, mostra o começo do texto da fonte, curto e sempre com o link. */
 export function trechoDe(db: Banco, id: number): string {
   const p = db.um<{ trecho: string }>(
@@ -118,17 +121,17 @@ function candidatas(db: Banco, inicio: Date, fim: Date, anterior: Edicao | undef
   // Fontes que só informam o dia chegam com hora zero. A folga evita perder a notícia que entrou depois do horário dela.
   const folga = new Date(inicio.getTime() - 18 * HORA);
   return db
-    .todos<Historia & { vistos: number | null; selo_antigo: Evidencia | null }>(
-      `select h.*, u.veiculos vistos, u.evidencia selo_antigo from historias h
-         left join (select historia_id, max(veiculos) veiculos, min(evidencia) evidencia from edicao_itens where historia_id is not null group by historia_id) u on u.historia_id = h.id
+    .todos<Historia & { vistos: number | null; confirmada: number | null }>(
+      `select h.*, u.veiculos vistos, u.confirmada from historias h
+         left join (select historia_id, max(veiculos) veiculos, max(evidencia <> 'uma') confirmada from edicao_itens where historia_id is not null group by historia_id) u on u.historia_id = h.id
         where h.usuario_id is null and h.ultima_em > ? and h.primeira_em <= ? and (h.ultima_em > ? or h.coletada_em > ?)`,
       folga, fim, inicio, anterior?.publicada_em ?? fim,
     )
-    .flatMap(({ vistos, selo_antigo, ...h }) => {
+    .flatMap(({ vistos, confirmada, ...h }) => {
       // Comentário de hoje sobre notícia de três dias atrás não faz dela uma novidade.
       if (vistos === null) return h.primeira_em > folga.toISOString() ? [{ ...h, atualizacao: false }] : [];
       // Já saiu antes. Só volta se a confirmação mudou ou se a cobertura cresceu de verdade.
-      const confirmou = selo_antigo === 'uma' && h.evidencia !== 'uma';
+      const confirmou = !confirmada && h.evidencia !== 'uma';
       return confirmou || h.veiculos >= vistos + 2 ? [{ ...h, atualizacao: true }] : [];
     })
     .sort((a, b) => peso(b) - peso(a) || b.ultima_em.localeCompare(a.ultima_em));
@@ -150,12 +153,9 @@ export function reunirPorSintese(db: Banco, ids: number[]): number {
       const nomes = [...a.t.nomes].some((n) => b.t.nomes.has(n));
       const c = contido(a.t, b.t, r);
       if (semelhanca(a.t, b.t, r) < (nomes ? 0.42 : 0.6) || c.palavras < 2) continue;
-      // História que já saiu em edição fica; a outra entra nela.
-      const jaSaiu = (id: number) => Boolean(db.um('select 1 from edicao_itens where historia_id = ? limit 1', id));
-      const [fica, sai] = jaSaiu(b.h.id) && !jaSaiu(a.h.id) ? [b.h, a.h] : [a.h, b.h];
-      if (jaSaiu(sai.id)) continue;
-      unir(db, fica.id, sai.id);
-      saiu.add(sai.id);
+      const [fica, sai] = quemFica(db, a.h.id, b.h.id);
+      unir(db, fica, sai);
+      saiu.add(sai);
       unidas++;
     }
   }
@@ -199,8 +199,14 @@ export async function publicar(ctx: ContextoDeEdicao, vez: Vez): Promise<{ edica
   const inicio = anterior && vez.fim.getTime() - Date.parse(anterior.fim) <= 36 * HORA ? new Date(anterior.fim) : new Date(vez.fim.getTime() - DIA);
 
   const primeiras = candidatas(db, inicio, vez.fim, anterior).slice(0, CANDIDATAS);
-  const redacao = await redigir(db, redator, primeiras.map((h) => h.id), agora);
-  reunirPorSintese(db, primeiras.map((h) => h.id));
+  const ids = primeiras.map((h) => h.id);
+  const redacao = await redigir(db, redator, ids, agora);
+  // Quem recebeu a repetida passou a ter mais fontes: o texto é refeito com todas.
+  if (reunirPorSintese(db, ids) && !redacao.parou) {
+    const outra = await redigir(db, redator, ids.filter((id) => db.um('select 1 from historias where id = ? and sintese_por is not null', id)), agora);
+    redacao.escritas += outra.escritas;
+    redacao.falhas += outra.falhas;
+  }
 
   const assuntosPor = (id: number) =>
     db.todos<{ chave: string }>("select a.chave from assuntos a join historias_assuntos x on x.assunto_id = a.id where x.historia_id = ? and a.tipo = 'empresa'", id).map((a) => a.chave);

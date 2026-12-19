@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mesmaHistoria, type Candidata } from '../src/historias/agrupar.ts';
 import { assuntosDe, ehSobreIa } from '../src/historias/assuntos.ts';
-import { categoriaDe } from '../src/historias/categoria.ts';
+import { categoriaDe, secaoCerta } from '../src/historias/categoria.ts';
 import { dominioOficial, evidenciaDe } from '../src/historias/confianca.ts';
 import { notaDe } from '../src/historias/nota.ts';
+import { nomesProprios, quantias } from '../src/historias/pistas.ts';
 import { Raridade, tracar } from '../src/historias/semelhanca.ts';
 
 // Manchetes inventadas, no formato das que aparecem de verdade. Servem também de vocabulário para medir raridade.
@@ -20,7 +21,7 @@ for (const t of FUNDO) raridade.somar(tracar(t, ''));
 let n = 0;
 const c = (titulo: string, extra: Partial<Candidata> & { trecho?: string } = {}): Candidata => {
   n++;
-  return { fonteId: n, url: `site${n}.com/a`, quando: Date.parse('2026-12-18T12:00:00Z'), lancamento: false, nivel: 'imprensa', ligacoes: new Set(), traco: tracar(titulo, extra.trecho ?? ''), ...extra };
+  return { fonteId: n, url: `site${n}.com/a`, quando: Date.parse('2026-12-18T12:00:00Z'), lancamento: false, nivel: 'imprensa', idioma: 'en', ligacoes: new Set(), traco: tracar(titulo, extra.trecho ?? ''), ...extra };
 };
 const junta = (a: Candidata, b: Candidata) => mesmaHistoria(a, b, raridade) > 0;
 
@@ -30,6 +31,22 @@ test('a mesma notícia em redações diferentes vira uma história', () => {
   assert.ok(junta(c('Gemini Cobalto'), c('Google launches Gemini Cobalto, a fast model for everyday work')), 'título curto cabe no longo');
   assert.ok(junta(c('Qualquer coisa', { url: 'x.com/igual' }), c('Outro texto', { url: 'x.com/igual' })), 'mesmo endereço');
   assert.ok(junta(c('What the Cobalto launch means for schools', { ligacoes: new Set(['deepmind.google/cobalto']) }), c('Introducing Cobalto for schools', { url: 'deepmind.google/cobalto' })), 'um aponta para o outro');
+});
+
+test('a mesma notícia em português e em inglês vira uma história', () => {
+  const pt = c('Modo Farol chega ao Windows e controla o computador pelo ChatGPT', { idioma: 'pt' });
+  assert.ok(junta(pt, c('ChatGPT’s Farol mode is now on Windows')));
+  assert.ok(!junta(pt, c('ChatGPT gets cheaper plan for Windows schools')), 'mesma empresa, outro assunto');
+});
+
+test('pistas que sobrevivem à tradução', () => {
+  const nomes = (titulo: string, trecho: string, idioma = 'en') => [...nomesProprios(titulo, trecho, idioma)];
+  assert.deepEqual(nomes('A Big Title Here', 'The family of Joana Prado sued. Elon Musk’s Grok and Google DeepMind are cited.'), ['Joana Prado']);
+  assert.deepEqual(nomes('Família de Joana Prado processa', 'A Pessoa do Ano mora na Coreia do Sul.', 'pt'), ['Joana Prado']);
+  assert.deepEqual([...quantias('offers $100m to labs')], [...quantias('oferece até US$ 100 mi a laboratórios')]);
+  assert.deepEqual([...quantias('US$ 1,5 bilhão')], [...quantias('$1.5 billion')]);
+  assert.deepEqual([...quantias('custa US$ 20 por mês e R$ 1.500 por ano')], []);
+  assert.notDeepEqual([...quantias('R$ 100 mi')], [...quantias('US$ 100 mi')]);
 });
 
 test('assuntos vizinhos não se misturam', () => {
@@ -79,6 +96,24 @@ test('categoria por regra', () => {
   assert.equal(categoriaDe('We must slow down | Maria Silva', ''), 'analise');
   assert.equal(categoriaDe('Editor ganha plugin de agentes', ''), 'ferramentas');
   assert.equal(categoriaDe('Qualquer título', '', 'pesquisa'), 'pesquisa');
+});
+
+test('seção escolhida pelo redator é conferida', () => {
+  const ver = (sugerida: Parameters<typeof secaoCerta>[0], titulo: string, p: { resumo?: string; confirmada?: boolean; fontes?: { titulo: string; categoria: string | null }[] } = {}) =>
+    secaoCerta(sugerida, { titulo, resumo: p.resumo ?? 'Um resumo qualquer.', confirmada: p.confirmada ?? false, fontes: p.fontes ?? [{ titulo: 'A headline', categoria: null }] });
+  assert.equal(ver('analise', 'Processo diz que robô de conversa incentivou apostas'), 'mercado');
+  assert.equal(ver('analise', 'Empresa publica relatório sobre as eleições', { confirmada: true }), 'mercado');
+  assert.equal(ver('analise', 'Pesquisadora deixa laboratório e pede freio na IA', { resumo: 'Ela pediu demissão na sexta.', fontes: [{ titulo: 'Why I quit | Joana Prado', categoria: null }, { titulo: 'Researcher resigns', categoria: null }] }), 'mercado');
+  assert.equal(ver('analise', 'Colunista defende lei para a IA', { fontes: [{ titulo: 'We need a law | Joana Prado', categoria: null }] }), 'analise', 'coluna continua opinião');
+  assert.equal(ver('analise', 'Boletim comenta nova lei', { fontes: [{ titulo: 'Weekly', categoria: 'analise' }] }), 'analise', 'a fonte é de análise');
+  assert.equal(ver('analise', 'Empresa publica relatório sobre as eleições', { confirmada: true, fontes: [] }), 'mercado', 'só agregador apontando para quem fez');
+  assert.equal(ver('analise', 'Repórter testa conselhos de beleza do Claude'), 'analise', 'relato sem sinal de notícia');
+  assert.equal(ver('analise', 'Laboratório lança modelo de voz em tempo real', { confirmada: true }), 'modelos', 'mais de um veículo deu: é notícia');
+  assert.equal(ver('analise', 'Provas matemáticas com o Gemini', { confirmada: true, fontes: [{ titulo: 'Proofs', categoria: 'pesquisa' }] }), 'pesquisa');
+  assert.equal(ver('modelos', 'OpenAI acelera modelos em chips novos'), 'ferramentas');
+  assert.equal(ver('modelos', 'Anthropic vai bloquear uso do Claude em pesquisa'), 'mercado');
+  assert.equal(ver('modelos', 'Gemini Cobalto chega ao editor', { fontes: [{ titulo: 'Google launches Gemini Cobalto, a fast new model', categoria: null }] }), 'modelos');
+  assert.equal(ver('pesquisa', 'Qualquer coisa'), 'pesquisa');
 });
 
 test('nota: anúncio com cobertura vale mais que caso de cliente e correção de versão', () => {

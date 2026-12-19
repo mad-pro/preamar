@@ -1,6 +1,6 @@
 import { html, raw } from 'hono/html';
 import type { Usuario } from '../contas/usuarios.ts';
-import type { FonteDoItem } from '../edicoes/publicar.ts';
+import { umaPorVeiculo, type FonteDoItem } from '../edicoes/publicar.ts';
 import { categorias, type Categoria } from '../historias/categoria.ts';
 import { selos, type Evidencia } from '../historias/confianca.ts';
 import { marca } from '../marca.ts';
@@ -199,8 +199,9 @@ const maisFontes = 3;
 export function cartao(i: Cartao, agora: Date, nivel: 'h2' | 'h3' = 'h3'): Html {
   const estimada = i.fontes.length > 0 && i.fontes.every((f) => f.estimada);
   const titulo = i.id ? html`<a href="/historias/${i.id}">${i.titulo}</a>` : html`${i.titulo}`;
-  const visiveis = i.fontes.slice(0, maisFontes);
-  const resto = i.fontes.length - visiveis.length;
+  const veiculos = umaPorVeiculo(i.fontes);
+  const visiveis = veiculos.slice(0, maisFontes);
+  const resto = veiculos.length - visiveis.length;
   return html`<article class="historia">
     <p class="sonda" title="${plural(i.veiculos, 'fonte fala disso', 'fontes falam disso')}"><span>${i.veiculos}</span><small>${i.veiculos === 1 ? 'fonte' : 'fontes'}</small></p>
     <div class="historia-texto">
