@@ -1,12 +1,12 @@
 import type { Banco } from '../banco/conexao.ts';
 import type { Nivel } from '../coleta/catalogo.ts';
-import { quemFica, unir } from '../historias/agrupar.ts';
+import { reuniao } from '../historias/agrupar.ts';
 import { categorias, type Categoria } from '../historias/categoria.ts';
 import type { Evidencia } from '../historias/confianca.ts';
-import { contido, Raridade, semelhanca, tracar } from '../historias/semelhanca.ts';
+import { emComum, Raridade, semelhanca, tracar, versoesDiferentes } from '../historias/semelhanca.ts';
 import { redigir, type Redator, type ResultadoDaRedacao } from '../redacao/redator.ts';
 import { DIA, HORA, dataLocal, instante, partes, somarDias } from '../tempo.ts';
-import { cortar } from '../texto.ts';
+import { cortar, idiomaDoTexto } from '../texto.ts';
 
 export type Periodo = 'manha' | 'noite';
 export const HORARIOS: Record<Periodo, number> = { manha: 7, noite: 18 };
@@ -85,6 +85,10 @@ export interface Historia {
   sintese_importa: string | null;
   sintese_relevancia: 'alta' | 'media' | 'baixa' | null;
   sintese_por: string | null;
+  sintese_tipo: string | null;
+  traducao_titulo: string | null;
+  traducao_resumo: string | null;
+  traducao_por: string | null;
   sintese_em: string | null;
 }
 
@@ -106,7 +110,12 @@ export function fontesDaHistoria(db: Banco, id: number): FonteDoItem[] {
 /** Um link por veículo. O mesmo jornal com duas matérias aparece uma vez; a página da notícia mostra todas. */
 export const umaPorVeiculo = (fontes: readonly FonteDoItem[]): FonteDoItem[] => fontes.filter((f, i) => fontes.findIndex((g) => g.nome === f.nome) === i);
 
-/** Sem síntese, mostra o começo do texto da fonte, curto e sempre com o link. */
+/** O título que a pessoa lê: o do redator, a tradução ou, na falta dos dois, o original. */
+export const tituloDe = (h: Pick<Historia, 'titulo' | 'sintese_titulo' | 'traducao_titulo'>) => h.sintese_titulo ?? h.traducao_titulo ?? h.titulo;
+/** O resumo, na mesma ordem. Sem nenhum, o começo do texto da fonte, curto e sempre com o link. */
+export const resumoDe = (db: Banco, h: Historia) => h.sintese_resumo ?? (h.traducao_por ? h.traducao_resumo ?? '' : trechoDe(db, h.id));
+
+/** O começo do texto da fonte, no idioma dela. */
 export function trechoDe(db: Banco, id: number): string {
   const p = db.um<{ trecho: string }>(
     `select p.trecho from publicacoes p join fontes f on f.id = p.fonte_id join historias h on h.id = p.historia_id
@@ -137,29 +146,36 @@ function candidatas(db: Banco, inicio: Date, fim: Date, anterior: Edicao | undef
     .sort((a, b) => peso(b) - peso(a) || b.ultima_em.localeCompare(a.ultima_em));
 }
 
-/** Com tudo em português fica fácil ver que a notícia em inglês e a em português são a mesma. */
-export function reunirPorSintese(db: Banco, ids: number[]): number {
-  const hs = ids.flatMap((id) => db.um<Historia>('select * from historias where id = ? and sintese_por is not null', id) ?? []);
+/**
+ * Com tudo em português fica fácil ver que a notícia em inglês e a em português são a mesma. Compara as novas com as
+ * outras da lista, e só as que têm texto em português: o resumo, a tradução ou o original. Devolve quem entrou em quem.
+ */
+export function reunirEmPortugues(db: Banco, ids: readonly number[], novas: ReadonlySet<number> = new Set(ids)): Map<number, number> {
   const r = new Raridade();
-  const com = hs.map((h) => ({ h, t: tracar(h.sintese_titulo!, h.sintese_resumo!) }));
-  for (const { t } of com) r.somar(t);
-  let unidas = 0;
-  const saiu = new Set<number>();
+  const com = ids.flatMap((id) => {
+    const h = db.um<Historia>('select * from historias where id = ?', id);
+    if (!h) return [];
+    const [titulo, resumo] = [tituloDe(h), resumoDe(db, h)];
+    if (!h.sintese_por && !h.traducao_por && idiomaDoTexto(`${titulo} . ${resumo}`) !== 'pt') return [];
+    const t = tracar(titulo, resumo);
+    r.somar(t);
+    return [{ id, quando: Date.parse(h.primeira_em), escrita: h.sintese_por !== null, t }];
+  });
+  const { atual, juntar, destinos } = reuniao(db);
   for (let i = 0; i < com.length; i++) {
     for (let j = i + 1; j < com.length; j++) {
       const [a, b] = [com[i]!, com[j]!];
-      if (saiu.has(a.h.id) || saiu.has(b.h.id)) continue;
-      if (Math.abs(Date.parse(a.h.primeira_em) - Date.parse(b.h.primeira_em)) > 3 * DIA) continue;
-      const nomes = [...a.t.nomes].some((n) => b.t.nomes.has(n));
-      const c = contido(a.t, b.t, r);
-      if (semelhanca(a.t, b.t, r) < (nomes ? 0.42 : 0.6) || c.palavras < 2) continue;
-      const [fica, sai] = quemFica(db, a.h.id, b.h.id);
-      unir(db, fica, sai);
-      saiu.add(sai);
-      unidas++;
+      if ((!novas.has(a.id) && !novas.has(b.id)) || atual(a.id) !== a.id || atual(b.id) !== b.id) continue;
+      // O barato vem antes: quase todo par cai aqui.
+      if (Math.abs(a.quando - b.quando) > 3 * DIA || emComum(a.t.titulo, b.t.titulo).length < 2) continue;
+      const limite = versoesDiferentes(a.t, b.t) ? 0.75 : emComum(a.t.nomes, b.t.nomes).length ? 0.42 : 0.6;
+      if (semelhanca(a.t, b.t, r) < limite) continue;
+      // Entre as duas, fica de preferência a que já tem resumo feito com calma.
+      if (b.escrita && !a.escrita) juntar(b.id, a.id);
+      else juntar(a.id, b.id);
     }
   }
-  return unidas;
+  return destinos();
 }
 
 function escolher<T extends Historia>(lista: T[], assuntosPor: (id: number) => string[]): T[] {
@@ -202,7 +218,7 @@ export async function publicar(ctx: ContextoDeEdicao, vez: Vez): Promise<{ edica
   const ids = primeiras.map((h) => h.id);
   const redacao = await redigir(db, redator, ids, agora);
   // Quem recebeu a repetida passou a ter mais fontes: o texto é refeito com todas.
-  if (reunirPorSintese(db, ids) && !redacao.parou) {
+  if (reunirEmPortugues(db, ids).size && !redacao.parou) {
     const outra = await redigir(db, redator, ids.filter((id) => db.um('select 1 from historias where id = ? and sintese_por is not null', id)), agora);
     redacao.escritas += outra.escritas;
     redacao.falhas += outra.falhas;
@@ -235,8 +251,8 @@ export async function publicar(ctx: ContextoDeEdicao, vez: Vez): Promise<{ edica
       db.rodar(
         `insert into edicao_itens (edicao_id, posicao, historia_id, secao, destaque, atualizacao, titulo, resumo, importa, sintese_por, evidencia, veiculos, quando, fontes)
          values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        id, i + 1, h.id, h.categoria, destaques.has(h.id), h.atualizacao, h.sintese_titulo ?? h.titulo, h.sintese_resumo ?? trechoDe(db, h.id), h.sintese_importa,
-        h.sintese_por, h.evidencia, h.veiculos, h.primeira_em, JSON.stringify(fontesDaHistoria(db, h.id)),
+        id, i + 1, h.id, h.categoria, destaques.has(h.id), h.atualizacao, tituloDe(h), resumoDe(db, h), h.sintese_importa,
+        h.sintese_por ?? h.traducao_por, h.evidencia, h.veiculos, h.primeira_em, JSON.stringify(fontesDaHistoria(db, h.id)),
       );
     });
     return db.um<Edicao>('select * from edicoes where id = ?', id)!;

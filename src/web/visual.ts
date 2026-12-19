@@ -3,6 +3,7 @@ import type { Usuario } from '../contas/usuarios.ts';
 import { umaPorVeiculo, type FonteDoItem } from '../edicoes/publicar.ts';
 import { categorias, type Categoria } from '../historias/categoria.ts';
 import { selos, type Evidencia } from '../historias/confianca.ts';
+import { pesos } from '../interesses/aprender.ts';
 import { marca } from '../marca.ts';
 import { dataHora, haQuanto } from '../tempo.ts';
 import { plural } from '../texto.ts';
@@ -22,6 +23,7 @@ export const icones = {
   'para-mim': traco('<path d="M4 5h16l-6.500 7.500V19l-3 1.500v-8z"/>'),
   salvas: traco('<path d="M7 4h10v16l-5-4-5 4z"/>'),
   repositorios: traco('<circle cx="7" cy="5.500" r="2"/><circle cx="7" cy="18.500" r="2"/><circle cx="17" cy="8.500" r="2"/><path d="M7 7.500v9M17 10.500c0 4-10 2-10 6"/>'),
+  estrela: traco('<path d="m12 3.500 2.600 5.400 5.900.8-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900-4.300-4.100 5.900-.8z"/>'),
   menu: traco('<path d="M4 7h16M4 12h16M4 17h16"/>'),
   fora: traco('<path d="M9 5H5v14h14v-4M13 5h6v6M19 5l-9 9"/>'),
 };
@@ -41,6 +43,14 @@ const RECADOS: Record<string, string> = {
   'salva-fora': 'Notícia fora das salvas.',
   'salva-lida': 'Marcada como lida.',
   'salva-volta': 'De volta para a lista de leitura.',
+  nota: 'Nota guardada. Na página da notícia dá para dizer o que pesou.',
+  avaliada: 'Nota guardada. Obrigado, isso ajusta o que aparece para você.',
+  'nota-fora': 'Nota tirada.',
+  'anotacao-fora': 'Anotação apagada.',
+  ignorada: 'Certo, isso não conta mais.',
+  considerada: 'Certo, voltou a contar.',
+  sugestao: 'Filtro atualizado.',
+  esquecida: 'Memória apagada. Começamos do zero.',
   repositorio: 'Repositório na lista.',
   'repositorio-fora': 'Repositório fora da lista.',
   desligada: 'Conexão desligada. O acesso dela acabou agora.',
@@ -92,6 +102,7 @@ function menuDaConta(u: Usuario, aqui: string): Html {
     <summary>${icones.menu}<span>${u.nome.split(' ')[0]}</span></summary>
     <div class="menu-lista">
       ${abasDaTelaLarga.map(([, href, nome]) => html`<a class="so-sem-espaco" href="${href}">${nome}</a>`)}
+      <a href="/memoria">Memória</a>
       <a href="/edicoes">Edições anteriores</a>
       <a href="/fontes">Fontes</a>
       <a href="/conexoes">Conexões</a>
@@ -211,7 +222,49 @@ export interface Cartao {
   mostrarCategoria?: boolean;
   /** Sem isto o cartão sai sem o botão de salvar, como na página pública. */
   salvar?: { salva: boolean; voltar: string; lida?: boolean };
+  /** A nota que a pessoa deu. Sem isto o cartão sai sem estrelas. */
+  nota?: { estrelas: number | null; voltar: string };
+  /** A nota que o sistema espera dela, e o que pesa nisso. */
+  paraVoce?: NotaEsperada | undefined;
 }
+export interface NotaEsperada {
+  estrelas: number;
+  porque: string | null;
+}
+const umaCasa = (n: number) => n.toFixed(1).replace('.', ',');
+
+/** O que cada estrela quer dizer. Sem isso, o 3 de uma pessoa é o 5 de outra. */
+const escala = ['Não quero ver isso', 'Pouco interessante', 'Tanto faz', 'Gostei', 'Quero mais disso'] as const;
+const estrelas = (titulo: string, dada: number | null): Html =>
+  html`<fieldset class="estrelas"><legend class="so-leitor">Sua nota para: ${titulo}</legend>${escala.map((dica, i) => html`<label title="${i + 1} de 5: ${dica}"><input type="radio" name="estrelas" value="${i + 1}"${raw(dada === i + 1 ? ' checked' : '')} />${icones.estrela}<span class="so-leitor">${i + 1} de 5, ${dica.toLowerCase()}</span></label>`)}</fieldset>`;
+
+/** Um toque dá a nota. Sem JavaScript aparece um botão para enviar. */
+export const notaRapida = (id: number, titulo: string, { estrelas: dada, voltar }: NonNullable<Cartao['nota']>): Html =>
+  html`<form method="post" action="/historias/${id}/avaliar" class="nota" data-nota><input type="hidden" name="voltar" value="${voltar}" />${estrelas(titulo, dada)}<noscript><button class="botao claro pequeno">Dar nota</button></noscript></form>`;
+
+export interface Motivo {
+  estrelas: number | null;
+  pesou: string;
+  comentario: string;
+}
+const opcoesDePeso = (pesou: string): Html =>
+  html`<fieldset class="pesou"><legend>O que pesou?</legend>${Object.entries(pesos).map(([k, nome]) => html`<label><input type="checkbox" name="pesou[]" value="${k}"${raw(pesou.split(',').includes(k) ? ' checked' : '')} /><span>${nome[0]!.toUpperCase()}${nome.slice(1)}</span></label>`)}</fieldset>`;
+
+/** Aparece logo depois da nota: o que ela ensinou e onde corrigir, se não for isso. */
+export const motivoDaNota = (id: number, titulo: string, recado: string, m: Motivo, voltar: string): Html =>
+  html`<form method="post" action="/historias/${id}/avaliar" class="motivo" data-motivo><input type="hidden" name="voltar" value="${voltar}" /><input type="hidden" name="motivo" value="sim" />
+    <p><strong>${recado}</strong></p>${opcoesDePeso(m.pesou)}
+    <input name="comentario" maxlength="600" value="${m.comentario}" placeholder="Quer dizer por quê? Só você vê." aria-label="Comentário sobre: ${titulo}" autocomplete="off" />
+    <div class="lado-a-lado"><button class="botao claro pequeno">Guardar motivo</button><button class="como-link" name="estrelas" value="0">Tirar a nota</button></div></form>`;
+
+/** Na página da notícia, tudo junto. Funciona como formulário comum. */
+export const avaliacaoCompleta = (id: number, titulo: string, m: Motivo, voltar: string): Html =>
+  html`<form method="post" action="/historias/${id}/avaliar" class="avaliacao"><input type="hidden" name="voltar" value="${voltar}" /><input type="hidden" name="motivo" value="sim" />
+    ${estrelas(titulo, m.estrelas)}${opcoesDePeso(m.pesou)}
+    <div class="campo"><label for="comentario">Comentário</label><p class="dica" id="comentario-dica">O que você achou e por quê. Cite o assunto, o tipo ou a fonte, e isso conta na próxima vez. Só você vê.</p><textarea id="comentario" name="comentario" rows="3" maxlength="600" aria-describedby="comentario-dica">${m.comentario}</textarea></div>
+    <div class="lado-a-lado"><button class="botao">Guardar</button>${m.estrelas || m.comentario ? html`<button class="como-link" name="estrelas" value="0">Tirar a nota e o comentário</button>` : ''}</div></form>`;
+
+export const seloDeNota = (p: NotaEsperada): Html => html`<span class="para-voce" title="${p.porque ? `Pesam: ${p.porque}` : 'Pelas suas notas'}">${icones.estrela}${umaCasa(p.estrelas)} para você</span>`;
 
 /** Salvar para ler depois. Funciona como formulário comum, e com JavaScript não recarrega a página. */
 export const botaoDeSalvar = (id: number, titulo: string, { salva, voltar, lida }: NonNullable<Cartao['salvar']>): Html =>
@@ -224,14 +277,15 @@ export function cartao(i: Cartao, agora: Date, nivel: 'h2' | 'h3' = 'h3'): Html 
   const veiculos = umaPorVeiculo(i.fontes);
   const visiveis = veiculos.slice(0, maisFontes);
   const resto = veiculos.length - visiveis.length;
-  return html`<article class="historia">
+  return html`<article class="historia"${raw(i.nota && i.id ? ` data-historia="${i.id}"` : '')}>
     <p class="sonda" title="${plural(i.veiculos, 'fonte fala disso', 'fontes falam disso')}"><span>${i.veiculos}</span><small>${i.veiculos === 1 ? 'fonte' : 'fontes'}</small></p>
     <div class="historia-texto">
       ${nivel === 'h2' ? html`<h2>${titulo}</h2>` : html`<h3>${titulo}</h3>`}
-      <p class="linha-do-selo">${selo(i.evidencia)}${(i.marcas ?? []).map((m) => html`<span class="marca">${m}</span>`)}<time datetime="${i.quando}" title="${dataHora(i.quando, agora)}">${estimada ? 'visto ' : ''}${haQuanto(i.quando, agora)}</time>${i.mostrarCategoria ? html`<span>${categorias[i.categoria]}</span>` : ''}</p>
+      <p class="linha-do-selo">${selo(i.evidencia)}${i.paraVoce ? seloDeNota(i.paraVoce) : ''}${(i.marcas ?? []).map((m) => html`<span class="marca">${m}</span>`)}<time datetime="${i.quando}" title="${dataHora(i.quando, agora)}">${estimada ? 'visto ' : ''}${haQuanto(i.quando, agora)}</time>${i.mostrarCategoria ? html`<span>${categorias[i.categoria]}</span>` : ''}</p>
       ${i.resumo ? html`<p class="${i.sintese ? 'resumo' : 'resumo original'}">${i.resumo}</p>` : ''}
       ${i.importa ? html`<p class="importa"><strong>Por que importa</strong> ${i.importa}</p>` : ''}
-      <div class="fim-da-noticia"><p class="de-onde">${visiveis.map((f) => html`<a href="${f.url}" rel="noopener nofollow" target="_blank">${f.nome}${icones.fora}</a>`)}${resto > 0 && i.id ? html`<a class="mais" href="/historias/${i.id}">e mais ${resto}</a>` : ''}</p>${i.salvar && i.id ? botaoDeSalvar(i.id, i.titulo, i.salvar) : ''}</div>
+      <div class="fim-da-noticia"><p class="de-onde">${visiveis.map((f) => html`<a href="${f.url}" rel="noopener nofollow" target="_blank">${f.nome}${icones.fora}</a>`)}${resto > 0 && i.id ? html`<a class="mais" href="/historias/${i.id}">e mais ${resto}</a>` : ''}</p><div class="suas-acoes">${i.nota && i.id ? notaRapida(i.id, i.titulo, i.nota) : ''}${i.salvar && i.id ? botaoDeSalvar(i.id, i.titulo, i.salvar) : ''}</div></div>
+      ${i.nota && i.id ? html`<div class="depois-da-nota" aria-live="polite"></div>` : ''}
     </div>
   </article>`;
 }

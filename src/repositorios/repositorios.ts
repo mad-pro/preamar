@@ -28,6 +28,12 @@ export interface Repositorio {
   criado_em: string;
   conferido_em: string | null;
   problema: string | null;
+  /** A ficha em português, escrita a partir do README. Vazia até ele ser lido. */
+  o_que_e: string;
+  para_quem: string;
+  precisa: string;
+  cuidado: string;
+  apresentado_em: string | null;
 }
 
 const NOME = /^([a-z\d](?:[a-z\d-]{0,38}))\/([\w.-]{1,100})$/i;
@@ -74,7 +80,7 @@ export async function guardarRepositorio({ db, buscar, agora }: { db: Banco; bus
   const pedido = lerEndereco(p.endereco);
   if (!pedido) throw new Aviso('Use o endereço do GitHub, como https://github.com/dono/projeto.', 'endereco');
   const porQue = cortar(textoPuro(p.porQue), 600);
-  if (porQue.length < 10) throw new Aviso('Conte em uma frase por que ele merece atenção.', 'por_que');
+  if (porQue && porQue.length < 10) throw new Aviso('Conte em uma frase por que ele merece atenção, ou deixe vazio.', 'por_que');
   let dados: Dados | null = null;
   try {
     dados = await buscarDados(buscar, pedido);
@@ -87,7 +93,7 @@ export async function guardarRepositorio({ db, buscar, agora }: { db: Banco; bus
     const novo = !porNome(db, nome);
     db.rodar(
       `insert into repositorios (nome, nivel, por_que, criado_por, criado_em) values (?, ?, ?, ?, ?)
-         on conflict (nome) do update set nivel = excluded.nivel, por_que = excluded.por_que`, nome, p.nivel, porQue, p.usuarioId, t,
+         on conflict (nome) do update set nivel = excluded.nivel, por_que = iif(excluded.por_que = '', por_que, excluded.por_que)`, nome, p.nivel, porQue, p.usuarioId, t,
     );
     const { id } = porNome(db, nome)!;
     if (dados) gravarDados(db, id, dados, t);

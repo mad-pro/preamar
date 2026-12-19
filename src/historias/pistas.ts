@@ -18,10 +18,12 @@ export function nomesProprios(titulo: string, trecho: string, idioma: string): S
   return new Set(nomes.filter((n) => !assuntosDe(n).length));
 }
 
+const QUANTIA = /(us\$|r\$|\$|€|£)\s?(\d[\d.,]*)\s?([a-z]+)?/g;
+
 /** Valores de um milhão para cima, iguais em qualquer idioma: "$100m" e "US$ 100 mi" viram a mesma pista. */
 export function quantias(texto: string): Set<string> {
   const achadas = new Set<string>();
-  for (const [, moeda, numero, unidade] of normalizar(texto).matchAll(/(us\$|r\$|\$|€|£)\s?(\d[\d.,]*)\s?([a-z]+)?/g)) {
+  for (const [, moeda, numero, unidade] of normalizar(texto).matchAll(QUANTIA)) {
     const escala = ESCALA[unidade ?? ''];
     const limpo = numero!.replace(/[.,]$/, '');
     const valor = escala ? Number(limpo.replace(',', '.')) * escala : Number(limpo.replace(/[.,](?=\d{3}(?:\D|$))/g, ''));
@@ -29,6 +31,8 @@ export function quantias(texto: string): Set<string> {
   }
   return achadas;
 }
+
+export const semQuantias = (texto: string) => normalizar(texto).replace(QUANTIA, ' ');
 
 /** O que sobrevive à tradução: quem é citado e de quanto dinheiro se fala. */
 export const pistasDe = (titulo: string, trecho: string, idioma: string) =>

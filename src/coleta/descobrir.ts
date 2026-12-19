@@ -1,5 +1,5 @@
 import { ErroDeRede, type Buscador } from '../rede.ts';
-import { cortar, decodificar } from '../texto.ts';
+import { cortar, decodificar, idiomaDoTexto } from '../texto.ts';
 import { lerFeed, type FeedLido } from './leitor.ts';
 
 export interface FonteAchada {
@@ -11,12 +11,10 @@ export interface FonteAchada {
   idioma: 'pt' | 'en';
 }
 
-const PORTUGUES = /(?<!\p{L})(?:de|do|da|dos|das|para|com|não|que|uma|em|no|na|os|é|são)(?!\p{L})/giu;
-const INGLES = /(?<!\p{L})(?:the|of|and|to|for|with|is|in|on|how|your|are|from|this)(?!\p{L})/giu;
-/** O feed raramente declara o idioma certo. As palavras miúdas dos títulos e trechos não mentem. */
+/** O feed raramente declara o idioma certo. */
 function idiomaDe({ itens }: FeedLido): 'pt' | 'en' {
   const amostra = itens.slice(0, 12).map((i) => `${i.titulo} ${i.trecho.slice(0, 300)}`).join(' ');
-  return (amostra.match(PORTUGUES) ?? []).length > (amostra.match(INGLES) ?? []).length ? 'pt' : 'en';
+  return idiomaDoTexto(amostra) ?? 'en';
 }
 
 const COMUNS = ['/feed', '/rss', '/rss.xml', '/feed.xml', '/atom.xml', '/index.xml'];

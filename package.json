@@ -1,6 +1,6 @@
 {
   "name": "preamar",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Notícias de IA em duas edições por dia, com fonte e data, no navegador ou no seu assistente via MCP",
   "type": "module",

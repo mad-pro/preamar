@@ -23,6 +23,49 @@ document.addEventListener('keydown', (e) => {
     menu.querySelector('summary').focus();
   }
 });
+const enviar = async (form, botao) => {
+  const r = await fetch(form.action, { method: 'POST', body: new URLSearchParams(new FormData(form, botao)), headers: { accept: 'application/json' } });
+  if (!r.ok) throw new Error(String(r.status));
+  return r.json();
+};
+// A nota vale no toque. Logo abaixo aparece o que ela ensinou, e onde corrigir se não for isso.
+const mostrarNota = (lugar, { estrelas, html }) => {
+  lugar.querySelector('.depois-da-nota').innerHTML = html;
+  lugar.querySelector('.para-voce')?.remove();
+  if (!estrelas) for (const e of lugar.querySelectorAll('.estrelas input')) e.checked = false;
+};
+const esperas = new WeakMap();
+document.addEventListener('change', (e) => {
+  const form = e.target.closest('[data-nota]');
+  if (!form) return;
+  clearTimeout(esperas.get(form));
+  // No teclado, as setas passam de estrela em estrela: só envia quando para numa delas.
+  esperas.set(form, setTimeout(async () => {
+    try {
+      mostrarNota(form.closest('[data-historia]'), await enviar(form));
+    } catch {
+      form.submit();
+    }
+  }, 450));
+});
+document.addEventListener('submit', async (e) => {
+  const form = e.target;
+  if (!form.matches('[data-motivo]')) return;
+  e.preventDefault();
+  const lugar = form.closest('[data-historia]');
+  try {
+    const r = await enviar(form, e.submitter);
+    mostrarNota(lugar, r);
+    if (r.estrelas) lugar.querySelector('.motivo input[name=comentario]').focus();
+  } catch {
+    form.submit();
+  }
+});
+// Abrir a matéria original conta como um interesse leve. Só vai qual notícia foi.
+for (const tipo of ['click', 'auxclick']) document.addEventListener(tipo, (e) => {
+  const id = e.target.closest('.de-onde a[target], .fio a[target]') && e.target.closest('[data-historia]')?.dataset.historia;
+  if (id) navigator.sendBeacon(`/historias/${id}/abriu`);
+});
 // Salvar não recarrega a página. Se a rede falhar, o formulário segue o caminho comum.
 document.addEventListener('submit', async (e) => {
   const botao = e.submitter;
@@ -30,11 +73,8 @@ document.addEventListener('submit', async (e) => {
   e.preventDefault();
   if (botao.ariaBusy === 'true') return;
   botao.ariaBusy = 'true';
-  const dados = new URLSearchParams(new FormData(e.target, botao));
   try {
-    const r = await fetch(e.target.action, { method: 'POST', body: dados, headers: { accept: 'application/json' } });
-    if (!r.ok) throw new Error(String(r.status));
-    const { salva } = await r.json();
+    const { salva } = await enviar(e.target, botao);
     botao.value = salva ? 'tirar' : 'salvar';
     botao.querySelector('span').textContent = salva ? 'Salva' : 'Salvar';
   } catch {

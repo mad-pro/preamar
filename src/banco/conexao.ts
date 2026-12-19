@@ -8,6 +8,8 @@ type Valor = SQLInputValue | boolean | Date | undefined;
 /** Fina camada sobre o SQLite do Node: consultas reaproveitadas, datas em ISO e transação aninhável. */
 export class Banco {
   readonly bruto: DatabaseSync;
+  /** Sobe quando o índice de busca muda neste processo. Quem guarda resultado de busca confere por aqui. */
+  buscaMudou = 0;
   readonly #prontas = new Map<string, StatementSync>();
   #nivel = 0;
 

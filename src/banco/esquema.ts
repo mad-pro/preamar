@@ -302,4 +302,63 @@ export const migracoes: readonly string[] = [
     problema text
   );
   `,
+  `
+  -- O redator pode corrigir o tipo que a regra deu.
+  alter table historias add column sintese_tipo text;
+  -- Tradução curta, para o que não ganhou resumo não aparecer em outro idioma.
+  alter table historias add column traducao_titulo text;
+  alter table historias add column traducao_resumo text;
+  alter table historias add column traducao_por text;
+  alter table historias add column traducao_tentativas integer not null default 0;
+  -- A ficha de cada repositório, sempre com as mesmas quatro respostas.
+  alter table repositorios add column o_que_e text not null default '';
+  alter table repositorios add column para_quem text not null default '';
+  alter table repositorios add column precisa text not null default '';
+  alter table repositorios add column cuidado text not null default '';
+  alter table repositorios add column apresentado_em text;
+  alter table repositorios add column apresentado_tentativas integer not null default 0;
+  -- Sobe a cada coisa que ensina algo sobre a pessoa. Diz quando refazer o que foi aprendido.
+  alter table usuarios add column aprendizado integer not null default 0;
+  create table avaliacoes (
+    usuario_id integer not null references usuarios(id) on delete cascade,
+    historia_id integer not null references historias(id) on delete cascade,
+    estrelas integer check (estrelas between 1 and 5),
+    -- O que pesou na nota, separado por vírgula: assunto, tipo, fonte, ja_sabia.
+    pesou text not null default '',
+    comentario text not null default '',
+    -- A nota que o sistema esperava antes desta. Mostra se ele está acertando mais.
+    prevista real,
+    canal text not null check (canal in ('portal', 'mcp')),
+    criada_em text not null,
+    mudada_em text not null,
+    primary key (usuario_id, historia_id)
+  ) without rowid;
+  create index avaliacoes_historia on avaliacoes(historia_id);
+  create table aberturas (
+    usuario_id integer not null references usuarios(id) on delete cascade,
+    historia_id integer not null references historias(id) on delete cascade,
+    aberta_em text not null,
+    primary key (usuario_id, historia_id)
+  ) without rowid;
+  create index aberturas_historia on aberturas(historia_id);
+  create table preferencias (
+    id integer primary key,
+    usuario_id integer not null references usuarios(id) on delete cascade,
+    texto text not null,
+    -- Listas em JSON: há nome com vírgula, como "justiça, leis e política".
+    mais text not null default '[]',
+    menos text not null default '[]',
+    origem text not null check (origem in ('pessoa', 'assistente')),
+    criada_em text not null
+  );
+  create index preferencias_usuario on preferencias(usuario_id);
+  create index historias_entrada on historias(primeira_em);
+  -- O que a pessoa mandou não levar em conta.
+  create table esquecidas (
+    usuario_id integer not null references usuarios(id) on delete cascade,
+    faceta text not null,
+    criada_em text not null,
+    primary key (usuario_id, faceta)
+  ) without rowid;
+  `,
 ];

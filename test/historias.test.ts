@@ -122,6 +122,9 @@ test('nota: anúncio com cobertura vale mais que caso de cliente e correção de
   const cliente = notaDe({ ...base, titulo: 'How Acme uses OpenAI to answer tickets' });
   const correcao = notaDe({ ...base, titulo: 'Codex 0.12.7', pesoDaFonte: 3, soLancamento: true });
   for (const titulo of ['At Acme, a designer turns ideas into software with Codex', 'How teams across Acme build software with Codex', 'Acme completes 3 months of work in 2 days with Codex']) assert.ok(anuncio > notaDe({ ...base, titulo }) + 8, titulo);
-  assert.ok(notaDe({ ...base, titulo: 'OpenAI builds a new data center' }) > cliente + 4, 'notícia de verdade não perde nota');
+  for (const titulo of ['OpenAI builds a new data center', 'How to build an agent with OpenAI', 'How we built our voice agent']) assert.ok(notaDe({ ...base, titulo }) > cliente + 4, titulo);
   assert.ok(anuncio > cliente + 8 && anuncio > correcao + 8, `${anuncio} ${cliente} ${correcao}`);
+  const simples = notaDe({ ...base, titulo: 'OpenAI opens an office' });
+  for (const titulo of ['Celulares com câmera de 50 MP e IA em promoção', 'This Lifetime Deal Puts Five Chatbots in One Place', 'The best Monday deals on smart speakers', 'Robô aspirador com IA sai com 40% de desconto']) assert.ok(notaDe({ ...base, titulo }) <= simples - 4, titulo);
+  for (const titulo of ['Data centre partner pays steep cost on debt sale', 'Acme adapta ofertas para reter clientes', 'The $3 billion deal behind the new lab', 'Conselho recusa oferta pela empresa']) assert.equal(notaDe({ ...base, titulo }), simples, titulo);
 });

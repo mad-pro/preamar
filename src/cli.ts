@@ -7,7 +7,7 @@ import { novoCodigo } from './contas/segredos.ts';
 import { trocarSenha } from './contas/usuarios.ts';
 import { Agenda } from './edicoes/agenda.ts';
 import { agoraDe } from './edicoes/leitura.ts';
-import { itensDe, reunirPorSintese, ultimaEdicao, vezAtual } from './edicoes/publicar.ts';
+import { itensDe, reunirEmPortugues, ultimaEdicao, vezAtual } from './edicoes/publicar.ts';
 import { criarRedator } from './redacao/anthropic.ts';
 import { escreverRevisado, gravarSintese, INSTRUCOES, materialDe } from './redacao/redator.ts';
 import { criarBuscador } from './rede.ts';
@@ -55,7 +55,7 @@ try {
         process.exitCode = 1;
       }
     }
-    console.log(`${ids.length} resumos gravados. ${reunirPorSintese(db, ids)} histórias repetidas foram juntadas.`);
+    console.log(`${ids.length} resumos gravados. ${reunirEmPortugues(db, ids).size} histórias repetidas foram juntadas.`);
   } else if (comando === 'redacao' && args[0] === 'testar') {
     const redator = criarRedator(config.redacao);
     if (!redator) throw new Error(config.redacao.problema ?? 'Falta a chave da API no ambiente.');

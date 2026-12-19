@@ -156,7 +156,7 @@ export async function senhaConfere(db: Banco, usuarioId: number, senha: unknown)
   return conferirSenha(typeof senha === 'string' ? senha.slice(0, 200) : '', u?.senha_hash);
 }
 
-/** Apaga a conta e tudo que é dela: sessões, consultas, salvas, fontes, vigias, conexões e mensagens. */
+/** Apaga a conta e tudo que é dela: sessões, consultas, notas, anotações, salvas, fontes, vigias, conexões e mensagens. */
 export function excluirConta(db: Banco, usuarioId: number) {
   db.transacao(() => {
     const u = usuarioPorId(db, usuarioId);
@@ -176,7 +176,10 @@ export function exportarConta(db: Banco, usuarioId: number) {
     conta: usuarioPorId(db, usuarioId),
     assinatura: t('select plano, ciclo_inicio, ciclo_fim, cancela_no_fim, provedor from assinaturas where usuario_id = ?')[0] ?? null,
     consultas: t('select codigo, canal, pergunta, de, ate, cobertura, creditos, criada_em from consultas where usuario_id = ? order by id'),
-    salvas: t('select coalesce(h.sintese_titulo, h.titulo) titulo, s.criada_em, s.lida_em from salvas s join historias h on h.id = s.historia_id where s.usuario_id = ? order by s.criada_em'),
+    avaliacoes: t('select coalesce(h.sintese_titulo, h.traducao_titulo, h.titulo) titulo, a.estrelas, a.pesou, a.comentario, a.canal, a.criada_em, a.mudada_em from avaliacoes a join historias h on h.id = a.historia_id where a.usuario_id = ? order by a.criada_em'),
+    preferencias: t('select texto, mais, menos, origem, criada_em from preferencias where usuario_id = ? order by id'),
+    abertas: t('select coalesce(h.sintese_titulo, h.traducao_titulo, h.titulo) titulo, a.aberta_em from aberturas a join historias h on h.id = a.historia_id where a.usuario_id = ? order by a.aberta_em'),
+    salvas: t('select coalesce(h.sintese_titulo, h.traducao_titulo, h.titulo) titulo, s.criada_em, s.lida_em from salvas s join historias h on h.id = s.historia_id where s.usuario_id = ? order by s.criada_em'),
     fontes: t('select nome, url, ativa, criada_em from fontes where usuario_id = ? order by id'),
     vigias: t('select nome, termos, ativa, criada_em from vigias where usuario_id = ? order by id'),
     conexoes: t('select tipo, nome, criada_em, usada_em, revogada_em from concessoes where usuario_id = ? order by id'),

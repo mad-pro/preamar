@@ -1,4 +1,8 @@
+import { cortar } from '../texto.ts';
 import type { Sintese } from './redator.ts';
+
+/** Tira travessão e espaço sobrando, e corta em palavra inteira. */
+export const limpar = (s: string, max: number) => cortar(s.replace(/\s*[—–]\s*/g, ', ').replace(/\s+/g, ' ').trim(), max);
 
 /** Termos que o leitor comum não conhece, e como dizer a mesma coisa. Vale para as instruções e para a conferência. */
 const GLOSSARIO: readonly [termo: string, padrao: RegExp, troca: string][] = [

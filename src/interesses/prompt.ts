@@ -2,7 +2,8 @@ import { AVISO, escrever, type ItemEscrito } from '../edicoes/escrita.ts';
 import { marca } from '../marca.ts';
 import { dataPorExtenso } from '../tempo.ts';
 import { plural } from '../texto.ts';
-import { descreverInteresses, type Gosto } from './filtro.ts';
+import type { Gosto } from './aprender.ts';
+import { descreverInteresses } from './termos.ts';
 
 export const objetivos = {
   resumo: {
@@ -27,6 +28,8 @@ export const ehObjetivo = (v: unknown): v is Objetivo => typeof v === 'string' &
 
 export interface PecasDoPrompt {
   gosto: Pick<Gosto, 'interesses' | 'ruido'>;
+  /** O que já se sabe do gosto da pessoa, em frases na voz dela. */
+  memoria?: readonly string[];
   objetivo: Objetivo;
   itens: readonly ItemEscrito[];
   /** Fora da lista da pessoa, mas grandes. Entram separadas para o assistente não misturar. */
@@ -35,12 +38,13 @@ export interface PecasDoPrompt {
 }
 
 /** Um pedido pronto, com as notícias dentro. Serve em qualquer assistente, mesmo sem conexão com o sistema. */
-export function montarPrompt({ gosto, objetivo, itens, grandes = [], agora }: PecasDoPrompt): string {
+export function montarPrompt({ gosto, memoria = [], objetivo, itens, grandes = [], agora }: PecasDoPrompt): string {
   const lista = (l: readonly ItemEscrito[], inicio = 0) => l.map((i, n) => escrever(i, inicio + n + 1, agora)).join('\n\n');
   return [
     'Leia as notícias de inteligência artificial abaixo no meu lugar e me entregue só o que importa.',
     gosto.interesses && `## O que me interessa\n${descreverInteresses(gosto.interesses)}`,
     gosto.ruido && `## O que é ruído para mim\n${gosto.ruido}`,
+    memoria.length > 0 && `## O que você precisa saber do meu gosto\n${memoria.map((l) => `- ${l}`).join('\n')}`,
     `## Tarefa\n${objetivos[objetivo].tarefa}`,
     [
       '## Regras',

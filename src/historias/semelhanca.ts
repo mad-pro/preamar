@@ -19,11 +19,13 @@ const DONA: Record<string, string> = {
   grok: 'spacex', xai: 'spacex', 'elon-musk': 'spacex', tesla: 'spacex', 'jensen-huang': 'nvidia', qwen: 'alibaba', kimi: 'moonshot', glm: 'zai', siri: 'apple', alexa: 'amazon',
 };
 
-const raiz = (p: string) => (/\d/.test(p) || p.length < 5 ? p : p.replace(/(?:ies|es|s|ed|ing|mente)$/, ''));
+/** Tira plural e flexão, para "agente" e "agentes" contarem como a mesma palavra. */
+export const raiz = (p: string) => (/\d/.test(p) || p.length < 5 ? p : p.replace(/(?:ies|es|s|ed|ing|mente)$/, ''));
 
 // Num site só de IA, estas palavras estão em tudo e não distinguem nada.
 const DO_RAMO = new Set(['ai', 'ia', 'ias', 'ais', 'inteligencia', 'artificial', 'intelligence', 'ainews']);
-const uteis = (s: string) => significativas(s).filter((p) => !DO_RAMO.has(p));
+/** As palavras de um texto que dizem alguma coisa num site só de IA. */
+export const uteis = (s: string) => significativas(s).filter((p) => !DO_RAMO.has(p));
 
 export function tracar(titulo: string, trecho: string): Traco {
   const t = uteis(titulo);

@@ -18,6 +18,14 @@ const VAZIAS = new Set(
   ).split(' '),
 );
 
+const PORTUGUES = /(?<!\p{L})(?:de|do|da|dos|das|para|com|não|que|uma|em|no|na|os|é|são|ao|pela|pelo)(?!\p{L})/giu;
+const INGLES = /(?<!\p{L})(?:the|of|and|to|for|with|is|in|on|how|your|are|from|this|that|its|can|an)(?!\p{L})/giu;
+/** As palavras miúdas não mentem. Sem nenhuma delas, como em "Claude Code 2.1", não dá para dizer. */
+export function idiomaDoTexto(s: string): 'pt' | 'en' | null {
+  const [pt, en] = [s.match(PORTUGUES)?.length ?? 0, s.match(INGLES)?.length ?? 0];
+  return pt === en ? null : pt > en ? 'pt' : 'en';
+}
+
 export const significativas = (s: string) => palavras(s).filter((p) => !VAZIAS.has(p) && (p.length > 1 || /\d/.test(p)));
 
 const ENTIDADES: Record<string, string> = {

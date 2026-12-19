@@ -30,7 +30,7 @@ export function criarApp({ config, buscar, redator = null, agora = () => new Dat
   // Se o processo caiu no meio de uma tarefa, ela não está mais rodando.
   db.rodar("update execucoes set situacao = 'erro', fim = ?, detalhe = '{\"erro\":\"O servidor foi reiniciado.\"}' where situacao = 'rodando'", agora());
   const agenda = new Agenda({ db, buscar, redator, agora, coletaMinutos: config.coletaMinutos });
-  const s: Sistema = { db, config, buscar, agora, correio: criarCorreio(db, config, agora), agenda, limites: criarLimites() };
+  const s: Sistema = { db, config, buscar, agora, correio: criarCorreio(db, config, agora), agenda, redator, limites: criarLimites() };
   const assistentes = rotasDeAssistente(s);
 
   const app = new Hono<Amb>();

@@ -16,7 +16,7 @@ const PARAMETROS = ['response_type', 'client_id', 'redirect_uri', 'code_challeng
 export function rotasDeAssistente(s: Sistema) {
   const r = new Hono<Amb>();
   const base = s.config.urlBase;
-  const mcp = criarMcp({ db: s.db, base, agora: s.agora, correio: s.correio, buscar: s.buscar, limiteDeFontes: s.limites.fonte, lerFontes: (ids) => void s.agenda.coletar({ fontes: ids }).catch((e) => console.error('[fonte]', e)) });
+  const mcp = criarMcp({ db: s.db, base, agora: s.agora, correio: s.correio, buscar: s.buscar, redator: s.redator, limiteDeFontes: s.limites.fonte, lerFontes: (ids) => void s.agenda.coletar({ fontes: ids }).catch((e) => console.error('[fonte]', e)) });
   const aberto = cors({ origin: '*', allowMethods: ['GET', 'POST', 'OPTIONS'], allowHeaders: ['authorization', 'content-type', 'accept', 'mcp-protocol-version', 'mcp-method', 'mcp-name', 'mcp-session-id', 'last-event-id'], exposeHeaders: ['www-authenticate', 'mcp-session-id', 'mcp-protocol-version'], maxAge: 86_400 });
   for (const rota of ['/.well-known/*', '/mcp', '/oauth/token', '/oauth/registrar', '/oauth/revogar']) r.use(rota, aberto);
 
@@ -80,7 +80,7 @@ export function rotasDeAssistente(s: Sistema) {
         <p class="apoio">Você está na conta <strong>${c.get('usuario')!.email}</strong>.</p>
         <div class="permissoes">
           <h2>Ele vai poder</h2>
-          <ul><li>Ler edições, últimas, linhas do tempo e seus vigias</li><li>Pesquisar no acervo, usando as consultas do seu plano</li><li>Mudar seu filtro e suas fontes, salvar notícias e mandar mensagem à equipe, quando você pedir</li>${c.get('usuario')!.papel === 'dono' ? html`<li>Adicionar e remover repositórios e fontes de todo mundo, porque você administra o sistema</li>` : ''}</ul>
+          <ul><li>Ler edições, últimas, linhas do tempo e seus vigias</li><li>Pesquisar no acervo, usando as consultas do seu plano</li><li>Ler a memória do seu gosto, dar nota e anotar preferências por você</li><li>Mudar seu filtro e suas fontes, salvar notícias e mandar mensagem à equipe, quando você pedir</li>${c.get('usuario')!.papel === 'dono' ? html`<li>Adicionar e remover repositórios e fontes de todo mundo, porque você administra o sistema</li>` : ''}</ul>
           <h2>Ele não vai poder</h2>
           <ul><li>Ver sua senha ou trocar seu plano</li><li>Cancelar a assinatura ou apagar a conta</li></ul>
         </div>

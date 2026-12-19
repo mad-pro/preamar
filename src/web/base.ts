@@ -7,6 +7,7 @@ import type { Correio } from '../contas/correio.ts';
 import { Limite } from '../contas/limite.ts';
 import { abrirSessao, usuarioDaSessao, type Usuario } from '../contas/usuarios.ts';
 import type { Agenda } from '../edicoes/agenda.ts';
+import type { Redator } from '../redacao/redator.ts';
 import type { Buscador } from '../rede.ts';
 import { DIA, HORA, MINUTO } from '../tempo.ts';
 
@@ -17,6 +18,7 @@ export interface Sistema {
   agora: () => Date;
   correio: Correio;
   agenda: Agenda;
+  redator: Redator | null;
   limites: ReturnType<typeof criarLimites>;
 }
 export type Amb = { Variables: { usuario: Usuario | null; sessao: string | null; ip: string; tema: 'claro' | 'escuro' | null; envia: string } };

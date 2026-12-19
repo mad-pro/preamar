@@ -7,6 +7,7 @@ import { ferramentasDeQuemAdministra } from '../ajuda.ts';
 import { Aviso, campoEmail, criarConvite, type Usuario } from '../contas/usuarios.ts';
 import { proximaVez, ultimaEdicao } from '../edicoes/publicar.ts';
 import { marca } from '../marca.ts';
+import { apresentarRepositorio } from '../repositorios/apresentar.ts';
 import { alertasDe, ehNivel, guardarRepositorio, listarRepositorios, niveis, removerRepositorio } from '../repositorios/repositorios.ts';
 import { dataHora, dataPorExtenso, DIA, haQuanto, horaTexto } from '../tempo.ts';
 import { plural } from '../texto.ts';
@@ -30,6 +31,7 @@ export function rotasDoPainel(s: Sistema) {
     'erro' in d ? String(d['erro'])
       : 'aviso' in d ? String(d['aviso'])
         : 'fontes' in d ? `${d['fontes']} fontes lidas, ${d['novas']} publicações novas, ${d['criadas']} histórias criadas e ${d['juntadas']} juntadas${Array.isArray(d['erros']) && d['erros'].length ? `, ${d['erros'].length} fontes falharam` : ''}${escrita(d)}`
+          : 'traduzidas' in d ? `${d['traduzidas']} notícias traduzidas${d['falhas'] ? `, ${d['falhas']} não deram certo${d['motivo'] ? ` (${d['motivo']})` : ''}` : ''}${d['parou'] ? `. Parou: ${d['parou']}` : ''}`
           : 'periodo' in d ? `${d['nova'] ? 'Publicada' : 'Já estava publicada'}: ${d['periodo'] === 'manha' ? 'manhã' : 'noite'} de ${dataPorExtenso(String(d['data']))}${escrita(d)}`
             : '';
 
@@ -52,7 +54,7 @@ export function rotasDoPainel(s: Sistema) {
       ${s.config.agenda ? '' : aviso('A agenda está desligada (AGENDA=desligada). Nada roda sozinho.', 'nota')}
       <div class="lado-a-lado"><form method="post" action="/painel/coletar"><button class="botao">Ler as fontes agora</button></form><form method="post" action="/painel/publicar"><button class="botao claro">Publicar a edição da vez</button></form></div>
       <section><h2>Resumos em português</h2>${aviso(s.config.redacao.problema)}<p>${s.config.redacao.ligada ? `Ligados, com o modelo ${s.config.redacao.modelo}.` : html`Sem chave da API, as notícias saem com o trecho original. Para ligar, preencha <code>MIMO_API_KEY</code> ou <code>ANTHROPIC_API_KEY</code> no ambiente do servidor e reinicie. Sem chave, dá para escrever com o comando <code>npm run cli -- redacao</code>.`} ${e ? (semResumo ? `A última edição tem ${plural(semResumo, 'notícia', 'notícias')} sem resumo.` : 'A última edição está completa.') : ''}</p></section>
-      <section><h2>Últimas tarefas</h2>${execucoes.length ? html`<div class="rolagem" tabindex="0" role="region" aria-label="Últimas tarefas"><table class="tabela"><thead><tr><th>Tarefa</th><th>Quando</th><th>Duração</th><th>Resultado</th></tr></thead><tbody>${execucoes.map((x) => html`<tr><td>${x.tarefa === 'coleta' ? 'Leitura' : 'Edição'}</td><td>${dataHora(x.inicio, agora)}</td><td>${x.fim ? `${Math.max(0.1, (Date.parse(x.fim) - Date.parse(x.inicio)) / 1000).toFixed(1).replace('.', ',')} s` : 'rodando'}</td><td class="${x.situacao}">${resumir(JSON.parse(x.detalhe) as Record<string, unknown>)}</td></tr>`)}</tbody></table></div>` : html`<p class="apoio">Nenhuma ainda.</p>`}</section>`);
+      <section><h2>Últimas tarefas</h2>${execucoes.length ? html`<div class="rolagem" tabindex="0" role="region" aria-label="Últimas tarefas"><table class="tabela"><thead><tr><th>Tarefa</th><th>Quando</th><th>Duração</th><th>Resultado</th></tr></thead><tbody>${execucoes.map((x) => html`<tr><td>${({ coleta: 'Leitura', edicao: 'Edição', traducao: 'Tradução' } as Record<string, string>)[x.tarefa] ?? x.tarefa}</td><td>${dataHora(x.inicio, agora)}</td><td>${x.fim ? `${Math.max(0.1, (Date.parse(x.fim) - Date.parse(x.inicio)) / 1000).toFixed(1).replace('.', ',')} s` : 'rodando'}</td><td class="${x.situacao}">${resumir(JSON.parse(x.detalhe) as Record<string, unknown>)}</td></tr>`)}</tbody></table></div>` : html`<p class="apoio">Nenhuma ainda.</p>`}</section>`);
   });
   r.post('/painel/coletar', (c) => {
     if (!s.agenda.ocupada) void s.agenda.coletar({ forcar: true }).catch((e) => console.error('[painel]', e));
@@ -65,9 +67,9 @@ export function rotasDoPainel(s: Sistema) {
 
   r.get('/painel/fontes', (c) => {
     const agora = s.agora();
-    const fontes = db.todos<Fonte & { n: number }>('select f.*, (select count(*) from publicacoes where fonte_id = f.id and publicada_em > ?) n from fontes f where usuario_id is null order by ativa desc, falhas > 0 desc, nome collate nocase', new Date(agora.getTime() - 7 * DIA));
+    const fontes = db.todos<Fonte & { n: number; media: number | null; notas: number }>('select f.*, (select count(*) from publicacoes where fonte_id = f.id and publicada_em > ?) n, (select avg(a.estrelas) from avaliacoes a where a.estrelas is not null and a.historia_id in (select historia_id from publicacoes where fonte_id = f.id)) media, (select count(a.estrelas) from avaliacoes a where a.historia_id in (select historia_id from publicacoes where fonte_id = f.id)) notas from fontes f where usuario_id is null order by ativa desc, falhas > 0 desc, nome collate nocase', new Date(agora.getTime() - 7 * DIA));
     return tela(c, '/fontes', 'Fontes', html`<p class="numeros">${fontes.filter((f) => f.ativa).length} ligadas e ${fontes.filter((f) => !f.ativa).length} desligadas. Para somar uma fonte para todo mundo, peça ao seu assistente: ele usa <code>adicionar_fonte</code>.</p>
-      <div class="rolagem" tabindex="0" role="region" aria-label="Fontes"><table class="tabela"><thead><tr><th>Fonte</th><th>Tipo</th><th>7 dias</th><th>Situação</th><th><span class="so-leitor">Ação</span></th></tr></thead><tbody>${fontes.map((f) => html`<tr><td><a href="${f.site}" rel="noopener nofollow" target="_blank">${f.nome}</a></td><td>${f.nivel}</td><td>${f.n}</td><td class="${f.ativa && f.falhas ? 'erro' : ''}">${!f.ativa ? `Desligada. ${f.motivo ?? ''}` : f.falhas ? `Falhou ${plural(f.falhas, 'vez', 'vezes')}: ${f.erro}` : f.lida_em ? `Lida ${haQuanto(f.lida_em, agora)}` : 'Ainda não lida'}</td><td><form method="post" action="/painel/fontes/${f.id}"><button class="botao claro pequeno" name="ativa" value="${f.ativa ? 0 : 1}">${f.ativa ? 'Desligar' : 'Ligar'}</button></form></td></tr>`)}</tbody></table></div>`);
+      <div class="rolagem" tabindex="0" role="region" aria-label="Fontes"><table class="tabela"><thead><tr><th>Fonte</th><th>Tipo</th><th>7 dias</th><th>Nota</th><th>Situação</th><th><span class="so-leitor">Ação</span></th></tr></thead><tbody>${fontes.map((f) => html`<tr><td><a href="${f.site}" rel="noopener nofollow" target="_blank">${f.nome}</a></td><td>${f.nivel}</td><td>${f.n}</td><td>${f.media !== null && f.notas >= 3 ? `${f.media.toFixed(1).replace('.', ',')} (${f.notas})` : ''}</td><td class="${f.ativa && f.falhas ? 'erro' : ''}">${!f.ativa ? `Desligada. ${f.motivo ?? ''}` : f.falhas ? `Falhou ${plural(f.falhas, 'vez', 'vezes')}: ${f.erro}` : f.lida_em ? `Lida ${haQuanto(f.lida_em, agora)}` : 'Ainda não lida'}</td><td><form method="post" action="/painel/fontes/${f.id}"><button class="botao claro pequeno" name="ativa" value="${f.ativa ? 0 : 1}">${f.ativa ? 'Desligar' : 'Ligar'}</button></form></td></tr>`)}</tbody></table></div>`);
   });
   r.post('/painel/fontes/:id', async (c) => {
     const ativa = campo(await formulario(c), 'ativa') === '1';
@@ -122,10 +124,10 @@ export function rotasDoPainel(s: Sistema) {
     const rs = listarRepositorios(db);
     const e = (nome: string) => (erro?.campo === nome ? erro.message : undefined);
     return tela(c, '/repositorios', 'Repositórios', html`<p class="numeros">O que aparece em <a href="/repositorios">Repositórios</a>. Pelo seu assistente: ${ferramentasDeQuemAdministra.map((f, n) => html`${n ? ' e ' : ''}<code>${f.nome}</code>`)}. Essas ferramentas só existem para quem administra.</p>
-      ${rs.length ? html`<ul class="itens">${rs.map((x) => html`<li><div><a href="https://github.com/${x.nome}" rel="noopener nofollow" target="_blank"><strong>${x.nome}</strong></a><span class="marca">${niveis[x.nivel].nome}</span><p>${x.por_que}</p><small>${x.conferido_em ? `Conferido ${haQuanto(x.conferido_em, agora)}.` : 'Esperando os dados do GitHub.'} ${alertasDe(x, agora).join(' ')}</small></div><form method="post" action="/painel/repositorios/remover" class="acoes"><input type="hidden" name="endereco" value="${x.nome}" /><button class="botao claro pequeno perigo" data-confirma="Tirar ${x.nome} da lista?">Tirar<span class="so-leitor">: ${x.nome}</span></button></form></li>`)}</ul>` : ''}
+      ${rs.length ? html`<ul class="itens">${rs.map((x) => html`<li><div><a href="https://github.com/${x.nome}" rel="noopener nofollow" target="_blank"><strong>${x.nome}</strong></a><span class="marca">${niveis[x.nivel].nome}</span><p>${x.o_que_e || x.por_que || x.descricao}</p><small>${x.conferido_em ? `Conferido ${haQuanto(x.conferido_em, agora)}.` : 'Esperando os dados do GitHub.'} ${x.apresentado_em ? '' : 'A ficha em português ainda não foi escrita. '}${alertasDe(x, agora).join(' ')}</small></div><form method="post" action="/painel/repositorios/remover" class="acoes"><input type="hidden" name="endereco" value="${x.nome}" /><button class="botao claro pequeno perigo" data-confirma="Tirar ${x.nome} da lista?">Tirar<span class="so-leitor">: ${x.nome}</span></button></form></li>`)}</ul>` : ''}
       <section class="novo"><h2>Adicionar</h2><form method="post" action="/painel/repositorios" class="formulario">
         ${campoDe({ nome: 'endereco', rotulo: 'Endereço no GitHub', valor: campo(v, 'endereco'), exemplo: 'https://github.com/dono/projeto', max: 300, erro: e('endereco') })}
-        ${campoDe({ nome: 'por_que', rotulo: 'Por que merece atenção', valor: campo(v, 'por_que'), linhas: 3, max: 600, dica: 'Uma ou duas frases: o que ele resolve e para quem vale.', erro: e('por_que') })}
+        ${campoDe({ nome: 'por_que', rotulo: 'Por que está aqui (se quiser)', valor: campo(v, 'por_que'), linhas: 2, max: 600, obrigatorio: false, dica: 'A ficha do projeto é escrita sozinha, a partir do README. Aqui vai só o seu motivo.', erro: e('por_que') })}
         <fieldset class="escolhas"><legend>Nível</legend>${Object.entries(niveis).map(([k, n]) => html`<label><input type="radio" name="nivel" value="${k}"${raw((campo(v, 'nivel') || 'conhecer') === k ? ' checked' : '')} /><span><strong>${n.nome}</strong> ${n.explica}</span></label>`)}</fieldset>
         <button class="botao">Adicionar repositório</button></form></section>`, erro ? 422 : 200);
   };
@@ -134,7 +136,8 @@ export function rotasDoPainel(s: Sistema) {
     const f = await formulario(c);
     const nivel = campo(f, 'nivel');
     try {
-      await guardarRepositorio(s, { endereco: campo(f, 'endereco'), porQue: campo(f, 'por_que'), nivel: ehNivel(nivel) ? nivel : 'conhecer', usuarioId: c.get('usuario')!.id });
+      const { repositorio } = await guardarRepositorio(s, { endereco: campo(f, 'endereco'), porQue: campo(f, 'por_que'), nivel: ehNivel(nivel) ? nivel : 'conhecer', usuarioId: c.get('usuario')!.id });
+      void apresentarRepositorio(s, repositorio.id).catch((e) => console.error('[repositorio]', e));
     } catch (e) {
       if (e instanceof Aviso) return telaDeRepositorios(c, e, f);
       throw e;

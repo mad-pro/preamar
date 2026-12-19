@@ -6,8 +6,8 @@ import { assuntosDe, type Assunto } from './assuntos.ts';
 import { categoriaDe } from './categoria.ts';
 import { dominioOficial, evidenciaDe } from './confianca.ts';
 import { notaDe } from './nota.ts';
-import { pistasDe } from './pistas.ts';
-import { contido, emComum, Raridade, semelhanca, tracar, versoesDiferentes, type Traco } from './semelhanca.ts';
+import { pistasDe, quantias, semQuantias } from './pistas.ts';
+import { contido, emComum, Raridade, semelhanca, tracar, uteis, versoesDiferentes, type Traco } from './semelhanca.ts';
 
 interface Linha {
   id: number;
@@ -137,10 +137,18 @@ export function agrupar(db: Banco, agora: Date): { criadas: number; juntadas: nu
   return { criadas, juntadas: novas.length - criadas + reunidas.size, mexidas };
 }
 
+/** Tirando a empresa e o valor, os dois títulos ainda dizem alguma coisa em comum? */
+const maisAlgoEmComum = (a: string, b: string) => {
+  const [x, y] = [a, b].map((t) => new Set(uteis(semQuantias(t)).filter((p) => !assuntosDe(p).length)));
+  return emComum(x!, y!).length > 0;
+};
+
 /**
- * Junta histórias que o texto não denuncia, quase sempre por estarem em idiomas diferentes.
- * Vale quando duas redações falam da mesma empresa no título e citam a mesma pista, e nenhuma outra história a cita.
- * Pista que aparece em três ou mais é figura pública ou valor repetido, e não prova nada. Devolve quem entrou em quem.
+ * Junta histórias que o texto não denuncia, quase sempre por estarem em idiomas diferentes. Duas provas valem:
+ * - a mesma empresa e o mesmo valor no título, com até dois dias entre uma e outra ("$1B" e "US$ 1 bilhão");
+ * - a mesma empresa no título e a mesma pista no texto, se nenhuma outra história a cita. Pista que aparece em três ou
+ *   mais é figura pública ou valor repetido, e não prova nada.
+ * Devolve quem entrou em quem.
  */
 export function reunirPorPistas(db: Banco, agora: Date): Map<number, number> {
   const ls = db.todos<Linha>(
@@ -148,28 +156,53 @@ export function reunirPorPistas(db: Banco, agora: Date): Map<number, number> {
       order by p.publicada_em, p.id`, new Date(agora.getTime() - 14 * DIA),
   );
   const porPista = new Map<string, { l: Linha; nomes: Set<string> }[]>();
+  const porValor = new Map<string, Linha[]>();
   for (const l of ls) {
     const citacao = { l, nomes: tracar(l.titulo, '').nomes };
     for (const p of pistasDe(l.titulo, l.trecho, l.idioma)) porPista.set(p, [...(porPista.get(p) ?? []), citacao]);
+    for (const v of quantias(l.titulo)) for (const n of citacao.nomes) porValor.set(`${n} ${v}`, [...(porValor.get(`${n} ${v}`) ?? []), l]);
   }
-  const foi = new Map<number, number>();
-  const atual = (id: number): number => (foi.has(id) ? atual(foi.get(id)!) : id);
+  const { atual, juntar, destinos } = reuniao(db);
+  for (const citam of porValor.values()) {
+    const pares = citam.flatMap((a, i) =>
+      citam.slice(i + 1).filter((b) => a.historia_id !== b.historia_id && a.fonte_id !== b.fonte_id && Math.abs(Date.parse(a.publicada_em) - Date.parse(b.publicada_em)) <= 2 * DIA).map((b) => [a, b] as const));
+    // "Recebe US$ 5 bilhões" e "vai gastar US$ 5 bilhões": se no mesmo idioma já há dúvida, entre idiomas não dá para saber de qual se fala.
+    const casam = ([a, b]: readonly [Linha, Linha]) => a.idioma !== b.idioma || maisAlgoEmComum(a.titulo, b.titulo);
+    const duvida = !pares.every(casam);
+    for (const par of pares) {
+      if (!casam(par) || (duvida && par[0].idioma !== par[1].idioma)) continue;
+      const [a, b] = [atual(par[0].historia_id!), atual(par[1].historia_id!)];
+      if (a !== b) juntar(a, b);
+    }
+  }
   for (const citacoes of porPista.values()) {
     const ids = [...new Set(citacoes.map((c) => atual(c.l.historia_id!)))];
     if (ids.length !== 2) continue;
     const [a, b] = ids.map((id) => citacoes.filter((c) => atual(c.l.historia_id!) === id)) as [typeof citacoes, typeof citacoes];
     const casa = a.some((x) => b.some((y) =>
       x.l.fonte_id !== y.l.fonte_id && Math.abs(Date.parse(x.l.publicada_em) - Date.parse(y.l.publicada_em)) <= 3 * DIA && emComum(x.nomes, y.nomes).length > 0));
-    if (!casa) continue;
-    const [fica, sai] = quemFica(db, ids[0]!, ids[1]!);
-    unir(db, fica, sai);
-    foi.set(sai, fica);
+    if (casa) juntar(ids[0]!, ids[1]!);
   }
-  return new Map([...foi.keys()].map((id) => [id, atual(id)]));
+  return destinos();
+}
+
+/** Junta histórias e lembra quem entrou em quem, para quem ainda guarda o número antigo achar a que ficou. */
+export function reuniao(db: Banco) {
+  const foi = new Map<number, number>();
+  const atual = (id: number): number => (foi.has(id) ? atual(foi.get(id)!) : id);
+  return {
+    atual,
+    juntar(a: number, b: number) {
+      const [fica, sai] = quemFica(db, a, b);
+      unir(db, fica, sai);
+      foi.set(sai, fica);
+    },
+    destinos: () => new Map([...foi.keys()].map((id) => [id, atual(id)])),
+  };
 }
 
 /** Fica a que já saiu em edição. Se as duas saíram, ou nenhuma, fica a primeira. */
-export function quemFica(db: Banco, a: number, b: number): [fica: number, sai: number] {
+function quemFica(db: Banco, a: number, b: number): [fica: number, sai: number] {
   const saiu = (id: number) => Boolean(db.um('select 1 from edicao_itens where historia_id = ? limit 1', id));
   return saiu(b) && !saiu(a) ? [b, a] : [a, b];
 }
@@ -220,6 +253,8 @@ export function refazer(db: Banco, id: number) {
     titulo: principal.titulo, categoria, pesoDaFonte: peso, veiculos, pontosHn: maior('hn'), votosDeArtigo: maior('artigos'), assuntos: [...achados.values()], soLancamento,
     direta: evidencia === 'direta',
   });
+  // A tradução é do título que estava aqui. Se outra fonte passou a ser a principal, ela não vale mais.
+  db.rodar('update historias set traducao_titulo = null, traducao_resumo = null, traducao_por = null, traducao_tentativas = 0 where id = ? and titulo <> ?', id, principal.titulo);
   db.rodar(
     `update historias set titulo = ?, categoria = iif(sintese_por is null, ?, categoria), evidencia = ?, veiculos = ?, nota = ?, primeira_em = ?, ultima_em = ? where id = ?`,
     principal.titulo, categoria, evidencia, veiculos, nota, ps[0]!.publicada_em, ps.at(-1)!.publicada_em, id,
@@ -233,8 +268,9 @@ export function refazer(db: Banco, id: number) {
 }
 
 export function indexar(db: Banco, id: number) {
+  db.buscaMudou++;
   const h = db.um<{ titulo: string; sintese: string }>(
-    `select titulo, coalesce(sintese_titulo || ' ' || sintese_resumo || ' ' || coalesce(sintese_importa, ''), '') sintese from historias where id = ?`, id,
+    `select titulo, coalesce(sintese_titulo || ' ' || sintese_resumo || ' ' || coalesce(sintese_importa, ''), traducao_titulo || ' ' || coalesce(traducao_resumo, ''), '') sintese from historias where id = ?`, id,
   );
   db.rodar('delete from busca where rowid = ?', id);
   if (!h) return;
@@ -252,6 +288,14 @@ export function unir(db: Banco, fica: number, sai: number) {
     db.rodar('update publicacoes set historia_id = ? where historia_id = ?', fica, sai);
     db.rodar('insert or ignore into achados (vigia_id, historia_id, criado_em, visto_em) select vigia_id, ?, criado_em, visto_em from achados where historia_id = ?', fica, sai);
     db.rodar('insert or ignore into salvas (usuario_id, historia_id, criada_em, lida_em) select usuario_id, ?, criada_em, lida_em from salvas where historia_id = ?', fica, sai);
+    db.rodar('insert or ignore into aberturas (usuario_id, historia_id, aberta_em) select usuario_id, ?, aberta_em from aberturas where historia_id = ?', fica, sai);
+    // Quem deu nota às duas fica com a mais recente.
+    db.rodar(
+      `insert into avaliacoes (usuario_id, historia_id, estrelas, pesou, comentario, prevista, canal, criada_em, mudada_em)
+         select usuario_id, ?, estrelas, pesou, comentario, prevista, canal, criada_em, mudada_em from avaliacoes where historia_id = ?
+         on conflict (usuario_id, historia_id) do update set estrelas = excluded.estrelas, pesou = excluded.pesou, comentario = excluded.comentario, mudada_em = excluded.mudada_em where excluded.mudada_em > avaliacoes.mudada_em`,
+      fica, sai,
+    );
     // A edição publicada guarda o texto dela, mas o link passa a abrir a história que ficou.
     db.rodar('update edicao_itens set historia_id = ? where historia_id = ?', fica, sai);
     db.rodar('delete from busca where rowid = ?', sai);

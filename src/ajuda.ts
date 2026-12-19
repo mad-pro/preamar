@@ -27,12 +27,16 @@ export const ferramentas: readonly FerramentaDescrita[] = [
   { nome: 'meus_vigias', faz: 'Traz o que seus vigias acharam e você ainda não viu.', custo: 'Não gasta' },
   { nome: 'para_mim', faz: 'Traz só o que toca nos seus interesses, sem o que você marcou como ruído.', custo: 'Não gasta' },
   { nome: 'guardar_interesses', faz: 'Salva na sua conta o que interessa e o que é ruído, para filtrar e destacar.', custo: 'Não gasta' },
+  { nome: 'avaliar_noticia', faz: 'Dá de 1 a 5 estrelas a uma notícia e guarda seu comentário. É como o sistema aprende o seu gosto.', custo: 'Não gasta' },
+  { nome: 'minha_memoria', faz: 'Mostra o que já foi aprendido sobre você: do que quer mais, do que quer menos e o que anotou.', custo: 'Não gasta' },
+  { nome: 'guardar_preferencia', faz: 'Anota algo que vale sempre, como "prefiro guia prático", e muda o que aparece para você.', custo: 'Não gasta' },
+  { nome: 'esquecer_preferencia', faz: 'Apaga uma anotação sua.', custo: 'Não gasta' },
   { nome: 'salvar_noticia', faz: 'Guarda uma notícia para ler depois, marca como lida ou tira da lista.', custo: 'Não gasta' },
   { nome: 'minhas_salvas', faz: 'Mostra as notícias que você salvou.', custo: 'Não gasta' },
   { nome: 'adicionar_fonte', faz: 'Soma sites, blogs, canais e projetos às suas fontes. Aceita vários endereços e procura o feed sozinha.', custo: 'Não gasta' },
   { nome: 'minhas_fontes', faz: 'Lista as fontes que você somou e diz se alguma está falhando.', custo: 'Não gasta' },
   { nome: 'remover_fonte', faz: 'Tira uma fonte sua, com o que ela trouxe.', custo: 'Não gasta' },
-  { nome: 'repositorios', faz: 'Lista os repositórios de IA de código aberto escolhidos pela equipe, com o motivo de cada um.', custo: 'Não gasta' },
+  { nome: 'repositorios', faz: 'Lista os repositórios de IA de código aberto escolhidos pela equipe: o que é, para quem, do que precisa e o cuidado.', custo: 'Não gasta' },
   { nome: 'conferir_conexao', faz: 'Confirma que a ligação funciona e registra o horário no portal.', custo: 'Não gasta' },
   { nome: 'falar_com_a_equipe', faz: 'Manda uma mensagem sua, depois que você aprovar o texto.', custo: 'Não gasta' },
   { nome: 'cancelar_assinatura', faz: 'Devolve o link para você confirmar o cancelamento no portal.', custo: 'Não gasta' },
@@ -41,7 +45,7 @@ export const ferramentas: readonly FerramentaDescrita[] = [
 
 /** Só aparecem para quem administra, no painel e no assistente dessa pessoa. */
 export const ferramentasDeQuemAdministra: readonly FerramentaDescrita[] = [
-  { nome: 'adicionar_repositorio', faz: 'Põe um repositório do GitHub na lista, com o motivo, ou troca o texto de um que já está lá.', custo: 'Não gasta' },
+  { nome: 'adicionar_repositorio', faz: 'Põe um repositório do GitHub na lista. O sistema lê o README e escreve a ficha em português.', custo: 'Não gasta' },
   { nome: 'remover_repositorio', faz: 'Tira um repositório da lista.', custo: 'Não gasta' },
 ];
 
@@ -101,7 +105,7 @@ O selo sai do tipo e da quantidade de fontes. A inteligência artificial que esc
 Se uma notícia de uma fonte só ganha confirmação, ela pode voltar na edição seguinte marcada como **atualização**. A edição antiga fica como foi publicada.
 
 ## De onde vem o texto
-O resumo é escrito por inteligência artificial a partir do que as fontes publicaram, e pode errar. Quando ainda não há resumo, você vê o começo do texto original, no idioma dele. O link da fonte está sempre ali. Antes de decidir algo importante, abra o original.`,
+O resumo é escrito por inteligência artificial a partir do que as fontes publicaram, e pode errar. O que não entra na edição ganha uma tradução curta, alguns minutos depois de chegar. O link da fonte está sempre ali. Antes de decidir algo importante, abra o original.`,
     },
     {
       chave: 'claude',
@@ -230,6 +234,11 @@ ${ferramentas.map((f) => `| \`${f.nome}\` | ${f.faz} | ${f.custo} |`).join('\n')
 
 > Salve no ${p} as duas notícias mais importantes para eu ler depois.
 
+## Para ele aprender
+> Me mostre cinco notícias de hoje no ${p}, uma por vez. Eu digo o que achei e você registra a nota e o comentário.
+
+> O que o ${p} já sabe do meu gosto? Diga o que você mudaria no meu filtro.
+
 ## Para conferir
 > Na edição de hoje, quais notícias têm uma fonte só? O que falta para confirmar cada uma?
 
@@ -264,6 +273,7 @@ Em [Para mim](/para-mim) você escreve duas listas: o que **interessa** e o que 
 - Das [suas fontes](/fontes) só entra o que toca na lista. O resto delas continua na edição.
 - Várias versões do mesmo programa viram uma linha só, e cada fonte ocupa no máximo três lugares.
 - Até três notícias muito grandes aparecem à parte, mesmo fora da sua lista.
+- As [suas notas](/ajuda/memoria) mudam a ordem, trazem o que parece com o que você gosta e escondem o que parece com o que você não gosta.
 
 O fim da página mostra o que foi escondido e por qual termo. Assim dá para ver quando um termo está tirando demais.
 
@@ -276,6 +286,47 @@ Com o assistente conectado, é mais curto: peça o que interessa a você, ou use
 
 ## Salvar para ler depois
 Toda notícia tem o botão **Salvar**. Ela vai para [Salvas](/salvas) e fica lá até você marcar como lida ou tirar. No assistente, diga "salva essa para eu ler depois".`,
+    },
+    {
+      chave: 'memoria',
+      titulo: 'Como ele aprende com você',
+      resumo: 'Estrelas, comentários, anotações e o que muda com isso.',
+      grupo: 'Usar',
+      corpo: `
+Cada conta tem a própria memória. A nota que você dá não muda nada para outra pessoa, e a das outras não muda nada para você.
+
+## As estrelas
+Toda notícia tem cinco estrelas. Um toque já vale:
+
+| Nota | Quer dizer |
+| --- | --- |
+| 1 | Não quero ver isso |
+| 2 | Pouco interessante |
+| 3 | Tanto faz |
+| 4 | Gostei |
+| 5 | Quero mais disso |
+
+Logo depois aparece o que aquela nota ensinou, como "vou mostrar menos: empresas e dinheiro". Se não for isso, marque **o que pesou**: o assunto, o tipo de notícia ou a fonte. **Já sabia** serve para a notícia repetida, e quase não mexe no seu gosto.
+
+## O comentário
+Na página da notícia cabe um comentário, só seu. Se ele cita o assunto, o tipo ou a fonte, isso conta mais na próxima vez.
+
+## O que o sistema olha
+Cada notícia tem assuntos, um tipo, uma fonte e as palavras do título. Tipo é o jeito dela: lançamento, nova versão, guia prático, teste, estudo, dinheiro, leis, segurança, caso de cliente ou opinião. Suas notas dizem quais dessas coisas pesam para você, e quanto.
+
+Salvar e abrir uma notícia também contam, mas bem menos do que uma nota. Nota antiga vale cada vez menos, porque gosto muda.
+
+## O que muda
+- Em [Para mim](/para-mim), a ordem passa a seguir a nota que você daria. Notícia fora da sua lista pode entrar, se combinar com o que você avaliou bem.
+- O que parece com o que você avaliou mal sai, e aparece no fim da página com o motivo. Prioridade, com asterisco, só some se você mesmo der nota baixa.
+- Em todo lugar, a notícia mostra a nota esperada, como **4,3 para você**.
+- O [prompt pronto](/para-mim/prompt) leva junto o que já se sabe do seu gosto.
+
+## Anotações
+Em [Memória](/memoria) você escreve do seu jeito: "quero mais guia prático de n8n e menos notícia de investimento". O ${p} mostra o que entendeu. Com o assistente conectado, basta dizer, e ele anota depois que você aprovar.
+
+## Corrigir e apagar
+A [Memória](/memoria) mostra cada conclusão, com a nota média e em quantas notícias. Clique em **Não é isso** para uma delas parar de contar, ou em **Esquecer tudo** para recomeçar.`,
     },
     {
       chave: 'consultas',
@@ -307,7 +358,7 @@ As consultas renovam na data da sua assinatura e não acumulam. Trocar de plano 
       grupo: 'Usar',
       corpo: `
 ## Fontes suas
-Em [Fontes](/fontes), cole o endereço de um site, blog, canal do YouTube ou projeto do GitHub. O ${p} procura o feed e passa a ler junto com as outras. O que vem das suas fontes só aparece para você.
+Em [Fontes](/fontes), cole o endereço de um site, blog, canal do YouTube ou projeto do GitHub. O ${p} procura o feed e passa a ler junto com as outras. O que vem das suas fontes só aparece para você. Se a fonte for em outro idioma, o texto passa pela tradução, sem dizer de quem é.
 
 Com o assistente conectado, mande os links de uma vez: "some estes sites às minhas fontes do ${p}".
 

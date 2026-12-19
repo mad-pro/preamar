@@ -9,21 +9,24 @@ import { Aviso, campoNome, excluirConta, exportarConta, senhaConfere, trocarSenh
 import { PEDIDO_DO_FILTRO } from '../ajuda.ts';
 import { pronta } from '../edicoes/escrita.ts';
 import { agoraDe, assuntosDoAcervo, daEdicao, historiasDoAssunto, mareDoDia, minhasNovidades, type AssuntoNoAcervo } from '../edicoes/leitura.ts';
-import { ehPeriodo, nomesDePeriodo, proximaVez, ultimaEdicao, type Edicao, type FonteDoItem, type Historia, type ItemDeEdicao } from '../edicoes/publicar.ts';
+import { ehPeriodo, nomesDePeriodo, proximaVez, tituloDe, ultimaEdicao, type Edicao, type FonteDoItem, type Historia, type ItemDeEdicao } from '../edicoes/publicar.ts';
 import { categorias, type Categoria } from '../historias/categoria.ts';
 import { selos } from '../historias/confianca.ts';
 import { estrearVigia, filtroDosTermos, type Vigia } from '../historias/vigias.ts';
-import { arrumarTermos, ehPeriodoDoFiltro, LETRAS_DO_FILTRO, paraMim, periodos, tocaNosInteresses, type PeriodoDoFiltro } from '../interesses/filtro.ts';
+import { ehPeriodoDoFiltro, paraMim, periodos, tocaNosInteresses, type PeriodoDoFiltro } from '../interesses/filtro.ts';
+import { ehPeso, modeloDe, type Peso } from '../interesses/aprender.ts';
+import { avaliacoesDe, avaliar, contarAprendizado, contarPreferencia, esperadasPara, esquecerPreferencia, esquecerTudo, explicarRelevancia, guardarPreferencia, historiasParaCalibrar, ignorarFaceta, lembrar, memoriaEmFrases, preferenciasDe, registrarAbertura, type Conclusao } from '../interesses/memoria.ts';
+import { arrumarTermos, LETRAS_DO_FILTRO, lerTermos } from '../interesses/termos.ts';
 import { ehObjetivo, montarPrompt, objetivos } from '../interesses/prompt.ts';
 import { contarSalvas, ehAcaoDeSalvar, idsSalvos, listarSalvas, mudarSalva } from '../interesses/salvas.ts';
 import { marca } from '../marca.ts';
 import { conexoesDe, criarChave, recursoDe, revogar } from '../oauth/servidor.ts';
 import { alertasDe, licencaDe, listarRepositorios, niveis, type Repositorio } from '../repositorios/repositorios.ts';
 import { dataHora, dataLocal, dataPorExtenso, dataValida, diaDaSemana, HORA, horaTexto, haQuanto, instante, partes, somarDias } from '../tempo.ts';
-import { cortar, plural } from '../texto.ts';
+import { cortar, normalizar, plural } from '../texto.ts';
 import { caminhoSeguro, campo, dentro, depois, esquecerCookie, formulario, type Amb, type C, type Sistema } from './base.ts';
 import { mare, type Marca } from './mare.ts';
-import { aviso, botaoDeSalvar, campoDe, cartao as desenhar, copiavel, pagina, pedidoParaCopiar, selo, vazio, type Cartao, type Html } from './visual.ts';
+import { avaliacaoCompleta, aviso, botaoDeSalvar, campoDe, cartao as desenhar, copiavel, motivoDaNota, notaRapida, pagina, pedidoParaCopiar, selo, vazio, type Cartao, type Html } from './visual.ts';
 
 export const cartaoDeItem = (i: ItemDeEdicao, marcas: string[] = []): Cartao => ({
   id: i.historia_id, titulo: i.titulo, resumo: i.resumo, importa: i.importa, sintese: i.sintese_por !== null, evidencia: i.evidencia, veiculos: i.veiculos,
@@ -47,13 +50,16 @@ export function rotasDoPortal(s: Sistema) {
   const r = new Hono<Amb>();
   const { db } = s;
   const eu = (c: C) => c.get('usuario')!;
-  for (const p of ['/hoje', '/agora', '/edicoes/*', '/edicoes', '/pesquisa', '/assuntos', '/assuntos/*', '/historias/*', '/para-mim', '/para-mim/*', '/salvas', '/repositorios', '/vigias', '/vigias/*', '/fontes', '/fontes/*', '/conexoes', '/conexoes/*', '/conta', '/conta/*', '/assinar/*', '/suporte']) r.use(p, dentro);
+  for (const p of ['/hoje', '/agora', '/edicoes/*', '/edicoes', '/pesquisa', '/assuntos', '/assuntos/*', '/historias/*', '/para-mim', '/para-mim/*', '/salvas', '/memoria', '/memoria/*', '/repositorios', '/vigias', '/vigias/*', '/fontes', '/fontes/*', '/conexoes', '/conexoes/*', '/conta', '/conta/*', '/assinar/*', '/suporte']) r.use(p, dentro);
 
   /** Os cartões de uma página, cada um sabendo se já está salvo e para onde voltar. */
   const cartoes = (c: C, lista: Cartao[], nivel?: 'h2' | 'h3') => {
     const salvas = idsSalvos(db, eu(c).id);
     const voltar = daqui(c);
-    return lista.map((i) => desenhar({ ...i, salvar: { salva: salvas.has(i.id ?? 0), voltar, ...i.salvar } }, s.agora(), nivel));
+    const ids = lista.flatMap((i) => i.id ?? []);
+    const notas = avaliacoesDe(db, eu(c).id, ids);
+    const esperadas = esperadasPara(db, eu(c), ids, s.agora());
+    return lista.map((i) => desenhar({ ...i, salvar: { salva: salvas.has(i.id ?? 0), voltar, ...i.salvar }, nota: { estrelas: notas.get(i.id ?? 0)?.estrelas ?? null, voltar }, paraVoce: esperadas.get(i.id ?? 0) }, s.agora(), nivel));
   };
   const daqui = (c: C) => { const u = new URL(c.req.url); u.searchParams.delete('ok'); return u.pathname + u.search; };
 
@@ -78,9 +84,10 @@ export function rotasDoPortal(s: Sistema) {
 
   /** Uma linha no alto da edição que leva ao filtro. */
   const convite = (c: C) => {
-    if (!eu(c).interesses) return html`<p class="depois">Quer ler menos? <a href="/para-mim">Diga o que interessa a você</a> e o resto sai da frente.</p>`;
+    const semNotas = modeloDe(db, eu(c), s.agora()).notas === 0;
+    if (!eu(c).interesses && semNotas) return html`<p class="depois">Quer ler menos? Dê estrelas às notícias ou <a href="/para-mim">diga o que interessa a você</a>, e o resto sai da frente.</p>`;
     const { total } = paraMim(db, eu(c), s.agora());
-    return html`<p class="depois"><a href="/para-mim">${total ? `${plural(total, 'notícia toca', 'notícias tocam')} no que interessa a você` : 'Nada toca nos seus interesses'}</a> nas últimas 24 horas.</p>`;
+    return html`<p class="depois"><a href="/para-mim">${total ? `${plural(total, 'notícia', 'notícias')} para você` : 'Nada para você'}</a> nas últimas 24 horas.${semNotas ? ' Dê estrelas para a escolha melhorar.' : ''}</p>`;
   };
 
   r.get('/hoje', (c) => {
@@ -161,16 +168,22 @@ export function rotasDoPortal(s: Sistema) {
     const assuntos = db.todos<{ chave: string; nome: string }>('select a.chave, a.nome from assuntos a join historias_assuntos x on x.assunto_id = a.id where x.historia_id = ? order by a.nome', h.id);
     const edicoes = db.todos<Edicao>('select distinct e.* from edicoes e join edicao_itens i on i.edicao_id = e.id where i.historia_id = ? order by e.fim', h.id);
     const emOrdem = [...p.fontes].sort((a, b) => a.quando.localeCompare(b.quando));
+    const minha = avaliacoesDe(db, eu(c).id, [h.id]).get(h.id);
+    const esperada = esperadasPara(db, eu(c), [h.id], agora).get(h.id);
+    registrarAbertura(db, eu(c).id, h.id, agora);
     return pagina(c, {
       titulo: cortar(p.titulo, 70), tipo: 'leitura',
-      corpo: html`<article class="uma-historia">
+      corpo: html`<article class="uma-historia" data-historia="${h.id}">
         <p class="dia">${categorias[p.categoria]}</p>
         <h1>${p.titulo}</h1>
         <p class="linha-do-selo">${selo(p.evidencia)}<time datetime="${p.quando}">${dataHora(p.quando, agora)}</time></p>
         ${p.resumo ? html`<p class="${p.sintese ? 'resumo' : 'resumo original'}">${p.resumo}</p>` : ''}
-        ${p.sintese ? '' : html`<p class="miudo">Trecho do texto original. O resumo em português ainda não foi escrito.</p>`}
+        ${p.sintese ? '' : html`<p class="miudo">Trecho do texto original. A tradução sai em alguns minutos.</p>`}
         ${p.importa ? html`<p class="importa"><strong>Por que importa</strong> ${p.importa}</p>` : ''}
         ${botaoDeSalvar(p.id, p.titulo, { salva: idsSalvos(db, eu(c).id).has(p.id), voltar: daqui(c) })}
+        <section class="sua-nota" id="sua-nota"><h2>Sua nota</h2>
+          ${esperada ? html`<p class="apoio">Pelas suas notas anteriores, você daria ${umaCasa(esperada.estrelas)}.${esperada.porque ? ` Pesam: ${esperada.porque}.` : ''} <a href="/memoria">Ver a memória</a></p>` : html`<p class="apoio">Cada nota ajusta o que aparece para você, e só para você.</p>`}
+          ${avaliacaoCompleta(h.id, p.titulo, { estrelas: minha?.estrelas ?? null, pesou: minha?.pesou ?? '', comentario: minha?.comentario ?? '' }, `/historias/${h.id}`)}</section>
         <section class="porque"><h2>${selos[p.evidencia].nome}</h2><p>${selos[p.evidencia].explica} <a href="/ajuda/selos">Como o selo é calculado</a></p></section>
         <section><h2>Quem publicou, em ordem</h2><ol class="fio">${emOrdem.map((f) => html`<li><time datetime="${f.quando}">${f.estimada ? 'visto em ' : ''}${dataHora(f.quando, agora)}</time><a href="${f.url}" rel="noopener nofollow" target="_blank"><strong>${f.nome}</strong><span>${f.titulo}</span></a>${f.discussao ? html`<a class="conversa" href="${f.discussao}" rel="noopener nofollow" target="_blank">Ver a conversa</a>` : ''}</li>`)}</ol></section>
         ${assuntos.length ? html`<section><h2>Assuntos</h2><p class="etiquetas">${assuntos.map((a) => html`<a href="/assuntos/${a.chave}">${a.nome}</a>`)}</p></section>` : ''}
@@ -187,6 +200,34 @@ export function rotasDoPortal(s: Sistema) {
     mudarSalva(db, eu(c).id, id, acao, s.agora());
     if (c.req.header('accept') === 'application/json') return c.json({ salva: acao !== 'tirar' });
     return depois(c, caminhoSeguro(campo(f, 'voltar'), '/salvas'), { salvar: 'salva', tirar: 'salva-fora', lida: 'salva-lida', nao_lida: 'salva-volta' }[acao]);
+  });
+
+  const umaCasa = (n: number) => n.toFixed(1).replace('.', ',');
+  r.post('/historias/:id/avaliar', async (c) => {
+    const id = /^\d+$/.test(c.req.param('id')) ? Number(c.req.param('id')) : 0;
+    const h = historiaVisivel(db, eu(c).id, id);
+    const f = await formulario(c);
+    const dada = campo(f, 'estrelas');
+    const comMotivo = campo(f, 'motivo') === 'sim';
+    if (!h || !/^[0-5]?$/.test(dada) || (!dada && !comMotivo)) return c.notFound();
+    const marcados = [f['pesou[]']].flat().filter((x): x is Peso => ehPeso(x));
+    const x = avaliar(db, eu(c), h, {
+      canal: 'portal',
+      ...(dada === '0' ? { estrelas: null, pesou: [], comentario: '' } : { ...(dada ? { estrelas: Number(dada) } : {}), ...(comMotivo ? { pesou: marcados, comentario: campo(f, 'comentario') } : {}) }),
+    }, s.agora());
+    const voltar = caminhoSeguro(campo(f, 'voltar'), `/historias/${id}`);
+    if (c.req.header('accept') === 'application/json') {
+      const corpo = x.avaliacao ? await motivoDaNota(id, tituloDe(h), contarAprendizado(x), x.avaliacao, voltar) : await html`<p class="miudo">Nota tirada.</p>`;
+      return c.json({ estrelas: x.avaliacao?.estrelas ?? null, html: corpo.toString() });
+    }
+    return depois(c, voltar, !x.avaliacao ? 'nota-fora' : comMotivo ? 'avaliada' : 'nota');
+  });
+  // Avisado pelo navegador quando a pessoa abre a matéria original. Guarda só qual notícia foi.
+  r.post('/historias/:id/abriu', (c) => {
+    const id = /^\d+$/.test(c.req.param('id')) ? Number(c.req.param('id')) : 0;
+    if (!historiaVisivel(db, eu(c).id, id)) return c.notFound();
+    registrarAbertura(db, eu(c).id, id, s.agora());
+    return c.body(null, 204);
   });
 
   r.get('/salvas', (c) => {
@@ -214,33 +255,102 @@ export function rotasDoPortal(s: Sistema) {
     <button class="botao">Salvar filtro</button></form>`;
   const periodoPedido = (c: C): PeriodoDoFiltro => { const p = c.req.query('de'); return ehPeriodoDoFiltro(p) ? p : 'dia'; };
 
+  /** Notícias variadas para dar nota. Título, fonte e estrelas bastam para dizer se interessa. */
+  const paraDarNota = (c: C, historias: Historia[]) =>
+    html`<ul class="para-nota">${historias.map((h) => { const p = aprontar(db, h); return html`<li data-historia="${h.id}"><div class="linha-para-nota"><p><a href="/historias/${h.id}">${p.titulo}</a> <small>${p.fontes[0]?.nome ?? ''}</small></p>${notaRapida(h.id, p.titulo, { estrelas: null, voltar: daqui(c) })}</div><div class="depois-da-nota" aria-live="polite"></div></li>`; })}</ul>`;
+  const POUCAS_NOTAS = 10;
+
   r.get('/para-mim', (c) => {
     const u = eu(c);
-    if (!u.interesses) {
+    const agora = s.agora();
+    const { notas } = modeloDe(db, u, agora);
+    if (!u.interesses && notas < 5) {
       return pagina(c, {
         titulo: 'Para mim', ativa: 'para-mim',
-        corpo: html`<header class="cabeca"><h1>Para mim</h1><p class="numeros">Diga o que interessa e o que é ruído. O ${marca.nome} separa as notícias e monta um prompt para o seu assistente ler no seu lugar.</p></header>
+        corpo: html`<header class="cabeca"><h1>Para mim</h1><p class="numeros">Diga o que interessa e o que é ruído, ou só dê nota a algumas notícias. O ${marca.nome} aprende o seu gosto, separa as notícias e monta um prompt para o seu assistente ler no seu lugar.</p></header>
           <section class="novo"><h2>Monte seu filtro</h2>${formularioDoFiltro(c, '/para-mim')}</section>
+          <section class="calibrar"><h2>Ou comece dando nota</h2><p class="apoio">De 1, não quero ver isso, a 5, quero mais disso. Com cinco notas esta página já funciona.${notas ? ` Você deu ${notas}.` : ''}</p>${paraDarNota(c, historiasParaCalibrar(db, u, agora, 6))}</section>
           <section><h2>Ou peça ao seu assistente</h2><p class="apoio">Com o ${marca.nome} <a href="/conexoes">conectado</a>, ele monta a lista a partir do que já sabe do seu trabalho.</p>${pedidoParaCopiar(PEDIDO_DO_FILTRO)}</section>`,
       });
     }
-    const agora = s.agora();
     const periodo = periodoPedido(c);
     const f = paraMim(db, u, agora, periodo);
-    const marcasDe = (i: (typeof f.itens)[number]) => [...i.motivos.slice(0, 3), ...(i.anteriores ? [`e mais ${plural(i.anteriores, 'versão', 'versões')}`] : [])];
+    const marcasDe = (i: (typeof f.itens)[number]) => [...(i.descoberta ? ['pelas suas notas'] : i.motivos.slice(0, 3)), ...(i.anteriores ? [`e mais ${plural(i.anteriores, 'versão', 'versões')}`] : [])];
+    const calibrar = historiasParaCalibrar(db, u, agora, notas < POUCAS_NOTAS ? 5 : 3, new Set(f.itens.map((i) => i.historia.id)));
+    const blocoDeCalibrar = calibrar.length ? html`<section class="calibrar"><h2>${notas < POUCAS_NOTAS ? 'Dê nota para eu acertar mais' : 'Ainda não sei se você gosta disto'}</h2><p class="apoio">Notícias de assuntos que você ainda não avaliou. ${notas < POUCAS_NOTAS ? `Com ${POUCAS_NOTAS} notas a ordem já muda bastante. Você deu ${notas}.` : ''}</p>${paraDarNota(c, calibrar)}</section>` : '';
     return pagina(c, {
       titulo: 'Para mim', ativa: 'para-mim',
-      corpo: html`<header class="cabeca"><h1>Para mim</h1><p class="numeros">${plural(f.total, 'notícia toca', 'notícias tocam')} no que interessa a você, de ${f.lidas} nas últimas ${periodos[periodo].nome}.${f.total > f.itens.length ? ` Estas são as ${f.itens.length} mais importantes.` : ''}</p></header>
+      corpo: html`<header class="cabeca"><h1>Para mim</h1><p class="numeros">${plural(f.total, 'notícia', 'notícias')} para você, de ${f.lidas} nas últimas ${periodos[periodo].nome}, pelo seu filtro e pelas suas notas.${f.total > f.itens.length ? ` Estas são as ${f.itens.length} que mais combinam.` : ''}</p></header>
         ${trocas('Período', Object.entries(periodos).map(([k, p]) => [`/para-mim?de=${k}`, p.nome, k === periodo]))}
-        <p class="lado-a-lado"><a class="botao" href="/para-mim/prompt?de=${periodo}">Gerar prompt</a><a class="botao claro" href="#ajustar">Ajustar filtro</a></p>
-        ${f.itens.length ? html`<section class="secao" aria-label="Do seu filtro">${cartoes(c, f.itens.map((i) => cartaoPronto(aprontar(db, i.historia), marcasDe(i))), 'h2')}</section>` : vazio('Nada do seu filtro agora', 'Olhe um período maior ou some termos à lista.')}
+        <p class="lado-a-lado"><a class="botao" href="/para-mim/prompt?de=${periodo}">Gerar prompt</a><a class="botao claro" href="/memoria">O que aprendi</a><a class="botao claro" href="#ajustar">Ajustar filtro</a></p>
+        ${notas < POUCAS_NOTAS ? blocoDeCalibrar : ''}
+        ${f.itens.length ? html`<section class="secao" aria-label="Para você">${cartoes(c, f.itens.map((i) => cartaoPronto(aprontar(db, i.historia), marcasDe(i))), 'h2')}</section>` : vazio('Nada para você agora', 'Olhe um período maior, some termos ao filtro ou dê mais notas.')}
         ${f.grandes.length ? html`<section class="secao" aria-labelledby="t-grandes"><h2 id="t-grandes">Fora da sua lista, mas grandes</h2>${cartoes(c, f.grandes.map((h) => cartaoPronto(aprontar(db, h))))}</section>` : ''}
+        ${notas < POUCAS_NOTAS ? '' : blocoDeCalibrar}
         <section class="perguntas"><h2>O que ficou de fora</h2>
-          ${f.ruido.length ? html`<details><summary>${plural(f.ruido.length, 'notícia escondida', 'notícias escondidas')} por ser ruído</summary><ul class="escondidas">${f.ruido.slice(0, 40).map(({ historia: h, termo }) => html`<li><a href="/historias/${h.id}">${h.sintese_titulo ?? h.titulo}</a> <small>por causa de "${termo}"</small></li>`)}</ul></details>` : html`<p class="apoio">Nenhuma notícia foi escondida como ruído.</p>`}
-          <p class="apoio">O que não toca na sua lista continua em <a href="/hoje">Hoje</a> e em <a href="/agora">Agora</a>.</p></section>
+          ${f.ruido.length ? html`<details><summary>${plural(f.ruido.length, 'notícia escondida', 'notícias escondidas')} por ser ruído</summary><ul class="escondidas">${f.ruido.slice(0, 40).map(({ historia: h, termo }) => html`<li><a href="/historias/${h.id}">${tituloDe(h)}</a> <small>por causa de "${termo}"</small></li>`)}</ul></details>` : html`<p class="apoio">Nenhuma notícia foi escondida como ruído.</p>`}
+          ${f.baixas.length ? html`<details><summary>${plural(f.baixas.length, 'notícia escondida', 'notícias escondidas')} pelas suas notas</summary><ul class="escondidas">${f.baixas.slice(0, 40).map(({ historia: h, relevancia }) => { const porque = relevancia && explicarRelevancia(db, u, relevancia, agora); return html`<li><a href="/historias/${h.id}">${tituloDe(h)}</a> <small>${relevancia ? `você costuma dar nota baixa${porque ? ` a ${porque}` : ' a notícias assim'}` : 'você deu nota baixa'}</small></li>`; })}</ul></details>` : ''}
+          <p class="apoio">O que não combina com você continua em <a href="/hoje">Hoje</a> e em <a href="/agora">Agora</a>.</p></section>
         <section class="novo" id="ajustar"><h2>Ajustar filtro</h2>${formularioDoFiltro(c, `/para-mim?de=${periodo}`)}</section>`,
     });
   });
+
+  /* ---------- memória ---------- */
+
+  const telaDeMemoria = (c: C, p: { erro?: string; texto?: string; entendi?: string } = {}) => {
+    const u = eu(c);
+    const agora = s.agora();
+    const m = lembrar(db, u, agora);
+    const anotacoes = preferenciasDe(db, u.id);
+    const ultimas = db.todos<Historia & { estrelas: number | null; comentario: string; dada_em: string }>("select h.*, a.estrelas, a.comentario, a.mudada_em dada_em from avaliacoes a join historias h on h.id = a.historia_id where a.usuario_id = ? order by a.mudada_em desc limit 12", u.id);
+    const prova = (x: Conclusao) => [x.anotada && 'você anotou', x.media !== null && `nota média ${umaCasa(x.media)} em ${plural(x.n, 'notícia', 'notícias')}`].filter(Boolean).join(', ');
+    const lista = (titulo: string, xs: Conclusao[], nada: string) => html`<section><h2>${titulo}</h2>${xs.length ? html`<ul class="conclusoes">${xs.map((x) => html`<li><div><strong>${x.nome}</strong><small>${prova(x)}</small></div>${x.anotada ? '' : html`<form method="post" action="/memoria/conclusao"><input type="hidden" name="chave" value="${x.chave}" /><button class="como-link" name="acao" value="ignorar">Não é isso<span class="so-leitor">: ${x.nome}</span></button></form>`}</li>`)}</ul>` : html`<p class="apoio">${nada}</p>`}</section>`;
+    const calibrar = historiasParaCalibrar(db, u, agora, 6);
+    const melhorou = m.acerto !== null && m.acerto.agora < m.acerto.antes - 0.05;
+    return pagina(c, {
+      titulo: 'Memória', ativa: 'para-mim', status: p.erro ? 422 : 200,
+      corpo: html`<header class="cabeca"><p class="dia"><a href="/para-mim">Para mim</a></p><h1>Memória</h1><p class="numeros">O que o ${marca.nome} sabe do seu gosto. É só seu: não muda nada para outra pessoa, e você pode corrigir ou apagar. Até agora: ${plural(m.notas, 'nota', 'notas')}, ${plural(m.comentarios, 'comentário', 'comentários')}, ${plural(anotacoes.length, 'anotação', 'anotações')}.</p></header>
+        ${p.entendi ? html`<p class="recado" role="status">Anotado. ${p.entendi}</p>` : ''}
+        ${m.acerto
+          ? html`<section class="acerto ${melhorou ? 'melhor' : ''}"><h2>${melhorou ? 'Está acertando mais' : 'Ainda não melhorou'}</h2><p>A previsão errava ${umaCasa(m.acerto.antes)} estrela em média nas suas ${m.acerto.quantas} primeiras notas. Nas ${m.acerto.quantas} últimas, errou ${umaCasa(m.acerto.agora)}.</p></section>`
+          : html`<p class="apoio">Com ${POUCAS_NOTAS} notas dá para medir se a previsão está acertando. Você deu ${m.notas}.</p>`}
+        <div class="duas">${lista('Você quer mais', m.mais, 'Dê 4 ou 5 estrelas ao que agrada, e o padrão aparece aqui.')}${lista('Você quer menos', m.menos, 'Dê 1 ou 2 estrelas ao que não agrada, e o padrão aparece aqui.')}</div>
+        ${m.sugestoes.length ? html`<section><h2>Quer mudar o filtro?</h2><p class="apoio">Suas notas dizem uma coisa e sua lista diz outra. Nada muda sem você.</p><ul class="conclusoes">${m.sugestoes.map((x) => html`<li><div><strong>${{ somar: 'Somar aos interesses', tirar: 'Tirar dos interesses', ruido: 'Marcar como ruído' }[x.acao]}: ${x.termo}</strong><small>${x.motivo}</small></div><form method="post" action="/memoria/sugestao"><input type="hidden" name="termo" value="${x.termo}" /><button class="botao claro pequeno" name="acao" value="${x.acao}">Aceitar<span class="so-leitor">: ${x.termo}</span></button></form></li>`)}</ul></section>` : ''}
+        <section id="anotacoes"><h2>Anotações</h2><p class="apoio">Escreva do seu jeito, como diria a uma pessoa. O ${marca.nome} mostra o que entendeu.</p>
+          <form method="post" action="/memoria/anotar" class="formulario">${campoDe({ nome: 'anotacao', rotulo: 'O que devo lembrar?', valor: p.texto ?? '', linhas: 2, max: 300, exemplo: 'Quero mais guia prático de n8n e menos notícia de investimento', erro: p.erro })}<button class="botao claro">Anotar</button></form>
+          ${anotacoes.length ? html`<ul class="conclusoes">${anotacoes.map((x) => html`<li><div><strong>${x.texto}</strong><small>${contarPreferencia(x)}${x.origem === 'assistente' ? ' Anotada pelo seu assistente.' : ''}</small></div><form method="post" action="/memoria/anotacao"><input type="hidden" name="id" value="${x.id}" /><button class="como-link">Apagar<span class="so-leitor">: ${x.texto}</span></button></form></li>`)}</ul>` : ''}</section>
+        ${calibrar.length ? html`<section class="calibrar"><h2>Dê nota para acertar mais</h2><p class="apoio">Assuntos e tipos que você ainda não avaliou.</p>${paraDarNota(c, calibrar)}</section>` : ''}
+        ${ultimas.length ? html`<section><h2>Suas últimas notas</h2><ul class="conclusoes">${ultimas.map((h) => html`<li><div><a href="/historias/${h.id}#sua-nota">${tituloDe(h)}</a><small>${h.estrelas ? `${h.estrelas} de 5` : 'Só comentário'}, ${haQuanto(h.dada_em, agora)}${h.comentario ? `. ${h.comentario}` : ''}</small></div></li>`)}</ul></section>` : ''}
+        ${m.ignoradas.length ? html`<section><h2>Não levo em conta</h2><ul class="conclusoes">${m.ignoradas.map((x) => html`<li><div><strong>${x.nome}</strong></div><form method="post" action="/memoria/conclusao"><input type="hidden" name="chave" value="${x.chave}" /><button class="como-link" name="acao" value="voltar">Voltar a contar<span class="so-leitor">: ${x.nome}</span></button></form></li>`)}</ul></section>` : ''}
+        <section class="zona-perigo"><h2>Esquecer tudo</h2><p>Apaga notas, comentários, anotações e o registro do que você abriu. Seu filtro e suas salvas ficam.</p><form method="post" action="/memoria/esquecer"><button class="botao claro perigo" data-confirma="Apagar tudo que foi aprendido sobre você? Não tem volta.">Esquecer tudo</button></form></section>`,
+    });
+  };
+  r.get('/memoria', (c) => telaDeMemoria(c));
+  r.post('/memoria/anotar', async (c) => {
+    const texto = campo(await formulario(c), 'anotacao');
+    try {
+      return telaDeMemoria(c, { entendi: contarPreferencia(guardarPreferencia(db, eu(c).id, { texto, origem: 'pessoa' }, s.agora())) });
+    } catch (e) {
+      if (e instanceof Aviso) return telaDeMemoria(c, { erro: e.message, texto });
+      throw e;
+    }
+  });
+  r.post('/memoria/anotacao', async (c) => (esquecerPreferencia(db, eu(c).id, Number(campo(await formulario(c), 'id')) || 0) ? depois(c, '/memoria', 'anotacao-fora') : c.notFound()));
+  r.post('/memoria/conclusao', async (c) => {
+    const f = await formulario(c);
+    const ignorar = campo(f, 'acao') === 'ignorar';
+    return ignorarFaceta(db, eu(c).id, campo(f, 'chave'), ignorar, s.agora()) ? depois(c, '/memoria', ignorar ? 'ignorada' : 'considerada') : c.notFound();
+  });
+  r.post('/memoria/sugestao', async (c) => {
+    const f = await formulario(c);
+    const [acao, termo, u] = [campo(f, 'acao'), campo(f, 'termo').slice(0, 80), eu(c)];
+    if (!termo || !['somar', 'tirar', 'ruido'].includes(acao)) return c.notFound();
+    const sem = lerTermos(u.interesses).filter((t) => normalizar(t.texto) !== normalizar(termo)).map((t) => `${t.foco ? '*' : ''}${t.texto}`).join(', ');
+    const interesses = acao === 'somar' ? arrumarTermos(`${u.interesses}, ${termo}`) : arrumarTermos(sem);
+    db.rodar('update usuarios set interesses = ?, ruido = ? where id = ?', interesses, acao === 'ruido' ? arrumarTermos(`${u.ruido}, ${termo}`) : u.ruido, u.id);
+    return depois(c, '/memoria', 'sugestao');
+  });
+  r.post('/memoria/esquecer', (c) => { esquecerTudo(db, eu(c).id); return depois(c, '/memoria', 'esquecida'); });
 
   r.get('/para-mim/prompt', (c) => {
     const u = eu(c);
@@ -249,10 +359,11 @@ export function rotasDoPortal(s: Sistema) {
     const periodo = periodoPedido(c);
     const pedido = c.req.query('para');
     const objetivo = ehObjetivo(pedido) ? pedido : 'resumo';
-    const f = salvas || !u.interesses ? null : paraMim(db, u, agora, periodo);
-    const itens = f ? f.itens.map((i) => pronta(aprontar(db, i.historia), [`toca em ${i.motivos.join(', ')}`])) : salvas ? listarSalvas(db, u.id, false, 40).map((h) => pronta(aprontar(db, h))) : [];
+    const semGosto = !u.interesses && modeloDe(db, u, agora).notas < 5;
+    const f = salvas || semGosto ? null : paraMim(db, u, agora, periodo);
+    const itens = f ? f.itens.map((i) => pronta(aprontar(db, i.historia), [i.descoberta ? 'combina com as suas notas' : `toca em ${i.motivos.join(', ')}`])) : salvas ? listarSalvas(db, u.id, false, 40).map((h) => pronta(aprontar(db, h))) : [];
     const grandes = f ? f.grandes.map((h) => pronta(aprontar(db, h))) : [];
-    const prompt = itens.length || grandes.length ? montarPrompt({ gosto: u, objetivo, itens, grandes, agora }) : null;
+    const prompt = itens.length || grandes.length ? montarPrompt({ gosto: u, memoria: memoriaEmFrases(db, u, agora), objetivo, itens, grandes, agora }) : null;
     const opcao = (nome: string, valor: string, texto: string, certa: boolean) => html`<label><input type="radio" name="${nome}" value="${valor}"${raw(certa ? ' checked' : '')} /><span>${texto}</span></label>`;
     return pagina(c, {
       titulo: 'Gerar prompt', ativa: salvas ? 'salvas' : 'para-mim',
@@ -264,7 +375,7 @@ export function rotasDoPortal(s: Sistema) {
         ${prompt
           ? html`<section class="prompt-pronto"><div class="lado-a-lado"><h2><label for="prompt">Prompt pronto</label></h2><button type="button" class="botao" data-copiar-de="prompt">Copiar prompt</button></div><p class="apoio">${plural(itens.length + grandes.length, 'notícia', 'notícias')}, cerca de ${(Math.ceil(prompt.split(/\s+/).length / 100) * 100).toLocaleString('pt-BR')} palavras.</p><textarea id="prompt" rows="18" readonly>${prompt}</textarea></section>`
           : salvas ? vazio('Você não tem notícia para ler', 'Salve algumas e volte aqui.', html`<a class="botao" href="/hoje">Abrir a edição</a>`)
-            : !u.interesses ? vazio('Falta o seu filtro', 'O prompt usa as notícias que tocam no que interessa a você.', html`<a class="botao" href="/para-mim">Montar meu filtro</a>`)
+            : semGosto ? vazio('Falta o seu filtro', 'O prompt usa as notícias que combinam com você. Monte o filtro ou dê nota a cinco notícias.', html`<a class="botao" href="/para-mim">Montar meu filtro</a>`)
               : vazio('Nada do seu filtro neste período', 'Escolha um período maior ou some termos à lista.')}`,
     });
   });
@@ -274,8 +385,9 @@ export function rotasDoPortal(s: Sistema) {
   const fichaDoRepositorio = (x: Repositorio, agora: Date) => html`<article class="repositorio">
     <h3><a href="https://github.com/${x.nome}" rel="noopener nofollow" target="_blank">${x.nome}</a></h3>
     <p class="linha-do-selo">${[x.linguagem, licencaDe(x), x.estrelas !== null && plural(x.estrelas, 'estrela', 'estrelas'), x.enviado_em && `mexido ${haQuanto(x.enviado_em, agora)}`].filter(Boolean).map((t) => html`<span>${t}</span>`)}</p>
-    <p class="resumo">${x.por_que}</p>
-    ${x.descricao ? html`<p class="miudo">O projeto se descreve assim: ${x.descricao}</p>` : ''}
+    ${x.o_que_e
+      ? html`<p class="resumo">${x.o_que_e}</p><dl class="ficha-do-projeto">${[['Para quem', x.para_quem], ['Precisa de', x.precisa], ['Cuidado', x.cuidado]].filter(([, v]) => v).map(([n, v]) => html`<div><dt>${n}</dt><dd>${v}</dd></div>`)}${x.por_que ? html`<div><dt>Por que está aqui</dt><dd>${x.por_que}</dd></div>` : ''}</dl>`
+      : html`${x.por_que ? html`<p class="resumo">${x.por_que}</p>` : ''}${x.descricao ? html`<p class="miudo">O projeto se descreve assim: ${x.descricao}</p>` : ''}`}
     ${alertasDe(x, agora).map((a) => html`<p class="alerta">${a}</p>`)}</article>`;
 
   r.get('/repositorios', (c) => {
@@ -284,7 +396,7 @@ export function rotasDoPortal(s: Sistema) {
     const dono = eu(c).papel === 'dono';
     return pagina(c, {
       titulo: 'Repositórios', ativa: 'repositorios',
-      corpo: html`<header class="cabeca"><h1>Repositórios</h1><p class="numeros">Projetos de IA de código aberto escolhidos à mão, com o motivo de cada um. Estrelas, licença e data vêm do GitHub uma vez por dia.</p></header>
+      corpo: html`<header class="cabeca"><h1>Repositórios</h1><p class="numeros">Projetos de IA de código aberto escolhidos à mão. A ficha é escrita por inteligência artificial a partir do README, e responde sempre às mesmas perguntas. Estrelas, licença e data vêm do GitHub uma vez por dia.</p></header>
         ${dono ? html`<p class="lado-a-lado"><a class="botao claro" href="/painel/repositorios">Adicionar ou tirar</a></p>` : ''}
         ${por.a_fundo || por.conhecer
           ? Object.entries(niveis).map(([k, n]) => { const xs = por[k as keyof typeof niveis]; return xs ? html`<section class="secao" aria-labelledby="t-${k}"><h2 id="t-${k}">${n.nome}</h2><p class="apoio">${n.explica}</p>${xs.map((x) => fichaDoRepositorio(x, agora))}</section>` : ''; })

@@ -6,10 +6,12 @@ import { rodarVigias } from '../historias/vigias.ts';
 import { semTextoNosFiltros } from '../interesses/filtro.ts';
 import { limparClientes } from '../oauth/clientes.ts';
 import { redigir, type Redator } from '../redacao/redator.ts';
+import { temParaTraduzir, traduzirPendentes } from '../redacao/traducao.ts';
 import type { Buscador } from '../rede.ts';
+import { apresentarPendentes } from '../repositorios/apresentar.ts';
 import { atualizarRepositorios } from '../repositorios/repositorios.ts';
 import { HORA, MINUTO } from '../tempo.ts';
-import { peso, publicar, reunirPorSintese, ultimaEdicao, vezAtual, type Historia } from './publicar.ts';
+import { peso, publicar, reunirEmPortugues, ultimaEdicao, vezAtual, type Historia } from './publicar.ts';
 
 export interface ContextoDaAgenda {
   db: Banco;
@@ -24,6 +26,8 @@ const NOTA_URGENTE = 11;
 const ATRASO_ACEITO = 9 * HORA;
 /** Textos por coleta, somando as urgentes e as que estão no filtro de alguém. */
 const TEXTOS_POR_COLETA = 16;
+/** Chave recusada ou limite atingido: não adianta insistir a cada minuto. */
+const PAUSA_DA_TRADUCAO = 30 * MINUTO;
 
 /**
  * Coleta e publica. Cada tarefa roda uma por vez: se o relógio e o painel pedirem juntos, o segundo espera o primeiro.
@@ -34,6 +38,7 @@ export class Agenda {
   #fila: Promise<unknown> = Promise.resolve();
   #relogio: NodeJS.Timeout | undefined;
   #ocupada = false;
+  #semTraduzirAte = 0;
 
   constructor(ctx: ContextoDaAgenda) {
     this.#ctx = ctx;
@@ -67,6 +72,22 @@ export class Agenda {
     // Antes de fechar a edição, uma leitura fresca: a notícia das 6h50 entra na das 7h.
     if (velha || (falta && t.getTime() - Date.parse(ultima) > 5 * MINUTO)) await this.coletar();
     if (falta) await this.publicar();
+    // Por último, para nunca atrasar a edição.
+    await this.traduzir();
+  }
+
+  /** Passa para o português o que ainda está em outro idioma, aos poucos. Não registra nada quando não há o que fazer. */
+  async traduzir() {
+    const { db, redator, agora } = this.#ctx;
+    if (!redator?.traduzir || agora().getTime() < this.#semTraduzirAte || !temParaTraduzir(db)) return;
+    await this.#rodar('traducao', async () => {
+      const r = await traduzirPendentes(db, redator);
+      if (r.parou) this.#semTraduzirAte = agora().getTime() + PAUSA_DA_TRADUCAO;
+      const foi = this.#reunir(r.traduzidas);
+      // Com o texto em português, o vigia de "reconhecimento facial" também acha a notícia que chegou em inglês.
+      const achados = rodarVigias(db, r.traduzidas.map((id) => foi.get(id) ?? id), agora());
+      return { traduzidas: r.traduzidas.length, repetidas: foi.size, achados, falhas: r.falhas, ...(r.motivo ? { motivo: r.motivo } : {}), ...(r.parou ? { parou: r.parou } : {}) };
+    });
   }
 
   coletar(filtro: FiltroDeColeta = {}) {
@@ -75,8 +96,9 @@ export class Agenda {
       const leituras: LeituraDeFonte[] = await lerFontes(this.#ctx, filtro);
       const { criadas, juntadas, mexidas } = agrupar(db, agora());
       const achados = rodarVigias(db, mexidas, agora());
-      const redacao = await this.#adiantar(redator);
+      const redacao = await this.#adiantar(redator, mexidas);
       await atualizarRepositorios(this.#ctx);
+      await apresentarPendentes(this.#ctx);
       limparAntigas(db, agora());
       limparClientes(db, agora());
       virarCiclos(db, agora());
@@ -85,7 +107,7 @@ export class Agenda {
   }
 
   /** Escreve sem esperar a edição: o que é urgente e o que alguém pediu para acompanhar. */
-  async #adiantar(redator: Redator | null) {
+  async #adiantar(redator: Redator | null, mexidas: ReadonlySet<number>) {
     const { db, agora } = this.#ctx;
     if (!redator) return {};
     const desde = ultimaEdicao(db)?.fim ?? new Date(agora().getTime() - 12 * HORA).toISOString();
@@ -94,9 +116,15 @@ export class Agenda {
       .map((h) => h.id);
     const ids = [...new Set([...urgentes, ...semTextoNosFiltros(db, agora())])].slice(0, TEXTOS_POR_COLETA);
     const r = await redigir(db, redator, ids, agora);
-    const recentes = db.todos<Historia>('select * from historias where usuario_id is null and sintese_por is not null and ultima_em > ?', new Date(agora().getTime() - 36 * HORA));
-    reunirPorSintese(db, recentes.sort((a, b) => peso(b) - peso(a)).map((h) => h.id));
-    return { sinteses: r.escritas, falhas: r.falhas, ...(r.motivo ? { motivo: r.motivo } : {}), ...(r.parou ? { parou: r.parou } : {}) };
+    const repetidas = this.#reunir([...mexidas, ...ids]).size;
+    return { sinteses: r.escritas, repetidas, falhas: r.falhas, ...(r.motivo ? { motivo: r.motivo } : {}), ...(r.parou ? { parou: r.parou } : {}) };
+  }
+
+  /** Procura repetida entre o que acabou de ganhar texto em português e o resto do último dia e meio. */
+  #reunir(novas: number[]) {
+    const { db, agora } = this.#ctx;
+    const recentes = db.todos<Historia>('select * from historias where usuario_id is null and ultima_em > ?', new Date(agora().getTime() - 36 * HORA));
+    return reunirEmPortugues(db, recentes.sort((a, b) => peso(b) - peso(a)).map((h) => h.id), new Set(novas));
   }
 
   publicar(vez = vezAtual(this.#ctx.agora())) {

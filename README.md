@@ -29,12 +29,12 @@ O teste de telas usa o Chromium do Playwright. Se ele não existir no computador
 
 1. **Coleta** (`src/coleta`): lê as fontes de `catalogo.ts` a cada 30 minutos. Só guarda título, trecho curto, data e link.
 2. **Histórias** (`src/historias`): junta a mesma notícia de várias fontes, calcula o selo e a nota por regra.
-3. **Redação** (`src/redacao`): escreve o resumo em português. É opcional.
+3. **Redação** (`src/redacao`): escreve o resumo da edição em português e traduz todo o resto em lotes. É opcional.
 4. **Edições** (`src/edicoes`): escolhe até 20 notícias e publica. Edição publicada não muda.
-5. **Filtro** (`src/interesses`): separa o que toca nos interesses de cada pessoa do que é ruído, monta o prompt pronto e guarda as notícias salvas.
-6. **Repositórios** (`src/repositorios`): lista de projetos de código aberto escolhida por quem administra. Os dados vêm do GitHub uma vez por dia.
+5. **Gosto de cada pessoa** (`src/interesses`): filtro, notas, anotações e notícias salvas. `facetas.ts` diz o que há em cada notícia (assunto, tipo, fonte, palavras) e `aprender.ts` descobre quanto cada coisa pesa para aquela pessoa. É uma conta simples e explicável, por conta, sem banco à parte e sem mandar nada para fora.
+6. **Repositórios** (`src/repositorios`): lista de projetos de código aberto escolhida por quem administra. O redator lê o README e escreve a ficha. Os dados vêm do GitHub uma vez por dia.
 7. **Busca** (`src/busca`): procura no acervo e acerta a consulta. Só gasta quando encontra.
-8. **Assistentes** (`src/oauth`, `src/mcp`): login OAuth 2.1 e 18 ferramentas MCP. Quem administra tem mais duas, para a lista de repositórios, e pode somar fonte para todo mundo.
+8. **Assistentes** (`src/oauth`, `src/mcp`): login OAuth 2.1 e 22 ferramentas MCP. Quem administra tem mais duas, para a lista de repositórios, e pode somar fonte para todo mundo.
 
 Tudo em um processo, com um banco SQLite em `dados/`. Backup é copiar esse arquivo com o servidor parado, ou `sqlite3 dados/preamar.db ".backup copia.db"` com ele ligado.
 

@@ -1,5 +1,6 @@
 import type { Banco } from '../banco/conexao.ts';
 import type { Historia } from '../edicoes/publicar.ts';
+import { ensinar } from './aprender.ts';
 
 export const acoesDeSalvar = ['salvar', 'tirar', 'lida', 'nao_lida'] as const;
 export type AcaoDeSalvar = (typeof acoesDeSalvar)[number];
@@ -7,6 +8,7 @@ export const ehAcaoDeSalvar = (v: unknown): v is AcaoDeSalvar => acoesDeSalvar.i
 
 /** Quem chama já conferiu se a pessoa pode ver a notícia. */
 export function mudarSalva(db: Banco, usuarioId: number, historiaId: number, acao: AcaoDeSalvar, agora: Date) {
+  ensinar(db, usuarioId);
   if (acao === 'tirar') return void db.rodar('delete from salvas where usuario_id = ? and historia_id = ?', usuarioId, historiaId);
   db.rodar('insert or ignore into salvas (usuario_id, historia_id, criada_em) values (?, ?, ?)', usuarioId, historiaId, agora);
   if (acao === 'lida') db.rodar('update salvas set lida_em = coalesce(lida_em, ?) where usuario_id = ? and historia_id = ?', agora, usuarioId, historiaId);

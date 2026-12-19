@@ -92,6 +92,19 @@ test('nome próprio raro junta a mesma notícia contada em dois idiomas', () => 
   assert.equal(reunirPorPistas(db, AGORA).size, 0, 'rodar de novo não muda nada');
 });
 
+test('mesma empresa e mesmo valor no título juntam, mesmo com a notícia em três histórias', () => {
+  const db = bancoNovo();
+  acervo(db);
+  const p = (titulo: string, idioma: 'pt' | 'en', quando = -4) => publicacao(db, fonte(db, { idioma }), titulo, { quando: em(quando) });
+  const multa = [p('Google settles with regulator for $3B over school searches', 'en', -9), p('Google vai pagar multa de US$ 3 bilhões e escolas poderão desligar buscas', 'pt', -7), p('Google recua e aceita pagar US$ 3 bi em processo das escolas', 'pt', -3)];
+  // O mesmo valor em duas notícias do mesmo idioma que não têm mais nada em comum: aí a de outro idioma não diz de qual fala.
+  const duvida = [p('NVIDIA recebe US$ 5 bilhões de fundo asiático para crescer em robótica', 'pt'), p('Fábrica da NVIDIA em Manaus vai custar US$ 5 bilhões e abrir mil vagas', 'pt'), p('NVIDIA plans $5B for a new site', 'en')];
+  const longe = [p('Meta compra laboratório por US$ 7 milhões', 'pt', -90), p('Meta fined $7 million', 'en')];
+  agrupar(db, AGORA);
+  assert.equal(new Set(multa.map((x) => idDe(db, x))).size, 1);
+  for (const grupo of [duvida, longe]) assert.equal(new Set(grupo.map((x) => idDe(db, x))).size, grupo.length);
+});
+
 test('figura pública, mesma fonte e empresa diferente não juntam', () => {
   const db = bancoNovo();
   acervo(db);

@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Banco } from '../banco/conexao.ts';
 import { saldoDe, type Saldo } from '../contas/assinaturas.ts';
-import { fontesDaHistoria, trechoDe, type FonteDoItem, type Historia } from '../edicoes/publicar.ts';
+import { fontesDaHistoria, resumoDe, tituloDe, type FonteDoItem, type Historia } from '../edicoes/publicar.ts';
 import type { Categoria } from '../historias/categoria.ts';
 import type { Evidencia } from '../historias/confianca.ts';
 import { DIA } from '../tempo.ts';
@@ -27,10 +27,10 @@ export interface HistoriaPronta {
 export function aprontar(db: Banco, h: Historia): HistoriaPronta {
   return {
     id: h.id,
-    titulo: h.sintese_titulo ?? h.titulo,
-    resumo: h.sintese_resumo ?? trechoDe(db, h.id),
+    titulo: tituloDe(h),
+    resumo: resumoDe(db, h),
     importa: h.sintese_importa,
-    sintese: h.sintese_por !== null,
+    sintese: h.sintese_por !== null || h.traducao_por !== null,
     evidencia: h.evidencia,
     veiculos: h.veiculos,
     categoria: h.categoria,

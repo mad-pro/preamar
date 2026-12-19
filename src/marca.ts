@@ -2,7 +2,7 @@
 export const marca = {
   nome: 'Preamar',
   chave: 'preamar',
-  versao: '0.2.0',
+  versao: '0.3.0',
   frase: 'O que a maré da IA trouxe hoje.',
   descricao:
     'Notícias de inteligência artificial em duas edições por dia, com data, link e grau de confiança. No navegador ou dentro do seu assistente.',

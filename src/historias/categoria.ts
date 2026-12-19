@@ -22,7 +22,8 @@ export const ehCategoria = (v: unknown): v is Categoria => typeof v === 'string'
 
 const MODELOS = new RegExp(
   [
-    String.raw`\b(?:gpt|claude|gemini|gemma|llama|muse|qwen|grok|glm|kimi|deepseek|mistral|phi|veo|sora|lyria|nemotron|opus|sonnet|haiku|fable|nano banana)[- ](?:[a-z]+[- ])?v?\d[\w.]*`,
+    // Claude Code e Gemini CLI têm número de versão, mas são programas e não modelos.
+    String.raw`\b(?:gpt|claude(?! code)|gemini(?! cli)|gemma|llama|muse|qwen|grok|glm|kimi|deepseek|mistral|phi|veo|sora|lyria|nemotron|opus|sonnet|haiku|fable|nano banana)[- ](?:[a-z]+[- ])?v?\d[\w.]*`,
     String.raw`\b(?:new|fast|frontier|open|open[- ]weight|open[- ]source|reasoning|image|video|voice|small|local|novo|novos)\b.{0,40}\b(?:models?|modelos?)\b`,
     String.raw`\b(?:lanca|apresenta|introducing|launch\w*|releas\w+)\b.{0,50}\b(?:models?|modelos?)\b`,
     String.raw`\bmodelo de linguagem\b|\bsystem card\b|\bopen[- ]weights?\b`,

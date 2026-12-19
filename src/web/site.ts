@@ -100,10 +100,10 @@ export function rotasDoSite(s: Sistema) {
           <ul class="pedidos"><li>O que mudou na IA hoje que afeta meu trabalho?</li><li>O que entrou desde a última vez que olhei?</li><li>Monte a linha do tempo do Gemini desde junho.</li><li>Na edição de hoje, o que ainda tem uma fonte só?</li></ul></section>
         <section class="faixa" id="planos"><h2>Planos</h2>${cartoesDePlano(Boolean(c.get('usuario')))}${s.config.pagamento === 'teste' ? html`<p class="miudo">O sistema está em modo de teste. Nada é cobrado.</p>` : ''}</section>
         <section class="faixa"><h2>Antes de começar</h2><div class="perguntas">
-          <details><summary>Os resumos são escritos por quem?</summary><p>Por inteligência artificial, a partir do que as fontes publicaram. Podem ter erro, por isso o link do original está sempre junto. Quando o resumo ainda não existe, você vê o começo do texto da fonte.</p></details>
+          <details><summary>Os resumos são escritos por quem?</summary><p>Por inteligência artificial, a partir do que as fontes publicaram. Podem ter erro, por isso o link do original está sempre junto. O que fica fora da edição ganha uma tradução curta.</p></details>
           <details><summary>Preciso ser da área de tecnologia?</summary><p>Não. Se você conversa com um assistente, dá conta. Peça para ele explicar com exemplos do seu trabalho.</p></details>
           <details><summary>E se eu perguntar algo que não está no acervo?</summary><p>O ${marca.nome} diz que não encontrou e não gasta consulta. Ele não preenche com palpite.</p></details>
-          <details><summary>Preciso ler tudo?</summary><p>Não. Você diz o que interessa e o que é ruído, e a aba Para mim mostra só o que passa. Dali sai também um prompt pronto, para o assistente ler no seu lugar.</p></details>
+          <details><summary>Preciso ler tudo?</summary><p>Não. Você diz o que interessa, dá estrelas às notícias e o sistema aprende o seu gosto. A aba Para mim mostra só o que combina com você. Dali sai também um prompt pronto, para o assistente ler no seu lugar.</p></details>
           <details><summary>Posso acompanhar o meu ramo?</summary><p>Pode. Nos planos pagos você soma fontes suas, que só você vê, e cria vigias que separam o que cita um tema.</p></details>
         </div></section>`,
     });
@@ -189,6 +189,7 @@ O resumo: guardamos o mínimo para o serviço funcionar, não vendemos dados e v
 | Sessões abertas e tipo de navegador | Manter você conectado e encerrar acessos | 30 dias sem uso |
 | Texto das suas pesquisas | Responder e melhorar a busca | 30 dias |
 | Registro de que houve uma consulta | Contar o saldo | Enquanto a conta existir |
+| Notas, comentários, anotações e quais notícias você abriu | Aprender o que mostrar primeiro para você, e para mais ninguém | Até você apagar, na Memória |
 | Interesses, ruído, notícias salvas, fontes e vigias | Montar o que é seu | Até você apagar |
 | Conexões de assistentes | Liberar e cortar o acesso | Até você desligar ou apagar a conta |
 | Mensagens ao suporte | Responder | Enquanto a conta existir |
@@ -197,11 +198,11 @@ O resumo: guardamos o mínimo para o serviço funcionar, não vendemos dados e v
 Ao ligar um assistente, ele lê as notícias e os dados do plano na sua conta. A conversa com ele segue as regras da empresa dele. O ${marca.nome} recebe só o que o assistente escreve no pedido.
 
 ## Quem mais participa
-- **${s.config.redacao.provedor === 'mimo' ? 'Xiaomi (MiMo)' : 'Anthropic'}**, se a escrita por inteligência artificial estiver ligada: recebe só textos das notícias, nunca suas pesquisas ou dados da conta.
+- **${s.config.redacao.provedor === 'mimo' ? 'Xiaomi (MiMo)' : 'Anthropic'}**, se a escrita por inteligência artificial estiver ligada: recebe só textos das notícias e dos repositórios. Suas pesquisas, notas, comentários e dados da conta nunca vão para ela.
 - **Resend**, se o envio de e-mail estiver ligado: recebe seu e-mail e o texto da mensagem.
 - A empresa que hospeda o servidor.
 
-Se você cadastra uma fonte, o site dela recebe o pedido de leitura do nosso servidor, sem nada que identifique você. Os textos dela não vão para a inteligência artificial.
+Se você cadastra uma fonte, o site dela recebe o pedido de leitura do nosso servidor, sem nada que identifique você. Se ela for em outro idioma, os textos passam pela tradução da inteligência artificial, sem dizer quem cadastrou.
 
 ## Cookies
 Um para manter você conectado e um para lembrar o modo claro ou noturno. Não há rastreamento nem anúncio.
