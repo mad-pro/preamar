@@ -3,19 +3,19 @@ import { criarApp } from './app.ts';
 import { lerConfig } from './config.ts';
 import { conviteDeInstalacao } from './contas/usuarios.ts';
 import { marca } from './marca.ts';
-import { redatorAnthropic } from './redacao/anthropic.ts';
+import { criarRedator } from './redacao/anthropic.ts';
 import { criarBuscador } from './rede.ts';
 
 const config = lerConfig();
 const { app, sistema, fechar } = criarApp({
   config,
   buscar: criarBuscador(config.agenteHttp),
-  redator: config.redacao.ligada ? redatorAnthropic(config.redacao.modelo) : null,
+  redator: criarRedator(config.redacao),
 });
 
 const servidor = serve({ fetch: app.fetch, port: config.porta, hostname: config.host }, () => {
   console.log(`${marca.nome} em ${config.urlBase.origin}`);
-  console.log(`Resumos em português: ${config.redacao.ligada ? config.redacao.modelo : 'desligados (sem ANTHROPIC_API_KEY)'}`);
+  console.log(`Resumos em português: ${config.redacao.ligada ? config.redacao.modelo : `desligados. ${config.redacao.problema ?? 'Falta a chave da API.'}`}`);
   const convite = config.urlBase.protocol === 'https:' ? conviteDeInstalacao(sistema.db, sistema.agora()) : null;
   if (convite) console.log(`\nCrie a conta que administra por este link:\n${config.urlBase.origin}/convite/${convite}\n`);
   if (config.agenda) sistema.agenda.iniciar();

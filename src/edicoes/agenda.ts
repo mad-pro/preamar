@@ -89,14 +89,14 @@ export class Agenda {
     const r = await redigir(db, redator, ids, agora);
     const recentes = db.todos<Historia>('select * from historias where usuario_id is null and sintese_por is not null and ultima_em > ?', new Date(agora().getTime() - 36 * HORA));
     reunirPorSintese(db, recentes.sort((a, b) => peso(b) - peso(a)).map((h) => h.id));
-    return { sinteses: r.escritas, falhas: r.falhas, ...(r.parou ? { parou: r.parou } : {}) };
+    return { sinteses: r.escritas, falhas: r.falhas, ...(r.motivo ? { motivo: r.motivo } : {}), ...(r.parou ? { parou: r.parou } : {}) };
   }
 
   publicar(vez = vezAtual(this.#ctx.agora())) {
     return this.#rodar('edicao', async () => {
       const r = await publicar(this.#ctx, vez);
       if (!r) return { data: vez.data, periodo: vez.periodo, aviso: 'Sem notícia suficiente para publicar.' };
-      return { data: vez.data, periodo: vez.periodo, nova: r.nova, sinteses: r.redacao?.escritas ?? 0, falhas: r.redacao?.falhas ?? 0, ...(r.redacao?.parou ? { parou: r.redacao.parou } : {}) };
+      return { data: vez.data, periodo: vez.periodo, nova: r.nova, sinteses: r.redacao?.escritas ?? 0, falhas: r.redacao?.falhas ?? 0, ...(r.redacao?.motivo ? { motivo: r.redacao.motivo } : {}), ...(r.redacao?.parou ? { parou: r.redacao.parou } : {}) };
     });
   }
 

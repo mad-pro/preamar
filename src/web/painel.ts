@@ -23,11 +23,12 @@ export function rotasDoPainel(s: Sistema) {
     return pagina(c, { titulo: `Painel: ${titulo}`, status, corpo: html`<header class="cabeca"><h1>Painel</h1></header><nav class="abas-do-painel" aria-label="Painel">${abas.map(([h, n]) => html`<a href="/painel${h}"${aba === h ? raw(' aria-current="page"') : ''}>${n}${h === '/mensagens' && abertas ? html` <span class="marca">${abertas}</span>` : ''}</a>`)}</nav>${corpo}` });
   };
 
+  const escrita = (d: Record<string, unknown>) => `${d['sinteses'] ? `, ${d['sinteses']} resumos` : ''}${d['falhas'] ? `, ${d['falhas']} resumos falharam${d['motivo'] ? ` (${d['motivo']})` : ''}` : ''}${d['parou'] ? `. Redação parou: ${d['parou']}` : ''}`;
   const resumir = (d: Record<string, unknown>): string =>
     'erro' in d ? String(d['erro'])
       : 'aviso' in d ? String(d['aviso'])
-        : 'fontes' in d ? `${d['fontes']} fontes lidas, ${d['novas']} publicações novas, ${d['criadas']} histórias criadas e ${d['juntadas']} juntadas${d['sinteses'] ? `, ${d['sinteses']} resumos` : ''}${Array.isArray(d['erros']) && d['erros'].length ? `. Falharam ${d['erros'].length}` : ''}${d['parou'] ? `. Redação parou: ${d['parou']}` : ''}`
-          : 'periodo' in d ? `${d['nova'] ? 'Publicada' : 'Já estava publicada'}: ${d['periodo'] === 'manha' ? 'manhã' : 'noite'} de ${dataPorExtenso(String(d['data']))}${d['sinteses'] ? `, ${d['sinteses']} resumos` : ''}${d['parou'] ? `. Redação parou: ${d['parou']}` : ''}`
+        : 'fontes' in d ? `${d['fontes']} fontes lidas, ${d['novas']} publicações novas, ${d['criadas']} histórias criadas e ${d['juntadas']} juntadas${Array.isArray(d['erros']) && d['erros'].length ? `, ${d['erros'].length} fontes falharam` : ''}${escrita(d)}`
+          : 'periodo' in d ? `${d['nova'] ? 'Publicada' : 'Já estava publicada'}: ${d['periodo'] === 'manha' ? 'manhã' : 'noite'} de ${dataPorExtenso(String(d['data']))}${escrita(d)}`
             : '';
 
   r.get('/painel', (c) => {
@@ -48,7 +49,7 @@ export function rotasDoPainel(s: Sistema) {
       ${s.agenda.ocupada ? aviso('Há uma tarefa rodando agora.', 'nota') : ''}
       ${s.config.agenda ? '' : aviso('A agenda está desligada (AGENDA=desligada). Nada roda sozinho.', 'nota')}
       <div class="lado-a-lado"><form method="post" action="/painel/coletar"><button class="botao">Ler as fontes agora</button></form><form method="post" action="/painel/publicar"><button class="botao claro">Publicar a edição da vez</button></form></div>
-      <section><h2>Resumos em português</h2><p>${s.config.redacao.ligada ? `Ligados, com o modelo ${s.config.redacao.modelo}.` : html`Sem chave da API, as notícias saem com o trecho original. Para ligar, ponha <code>ANTHROPIC_API_KEY</code> no arquivo <code>.env</code> e reinicie. Sem chave, dá para escrever com o comando <code>npm run cli -- redacao</code>.`} ${e ? (semResumo ? `A última edição tem ${plural(semResumo, 'notícia', 'notícias')} sem resumo.` : 'A última edição está completa.') : ''}</p></section>
+      <section><h2>Resumos em português</h2>${aviso(s.config.redacao.problema)}<p>${s.config.redacao.ligada ? `Ligados, com o modelo ${s.config.redacao.modelo}.` : html`Sem chave da API, as notícias saem com o trecho original. Para ligar, preencha <code>MIMO_API_KEY</code> ou <code>ANTHROPIC_API_KEY</code> no ambiente do servidor e reinicie. Sem chave, dá para escrever com o comando <code>npm run cli -- redacao</code>.`} ${e ? (semResumo ? `A última edição tem ${plural(semResumo, 'notícia', 'notícias')} sem resumo.` : 'A última edição está completa.') : ''}</p></section>
       <section><h2>Últimas tarefas</h2>${execucoes.length ? html`<div class="rolagem" tabindex="0" role="region" aria-label="Últimas tarefas"><table class="tabela"><thead><tr><th>Tarefa</th><th>Quando</th><th>Duração</th><th>Resultado</th></tr></thead><tbody>${execucoes.map((x) => html`<tr><td>${x.tarefa === 'coleta' ? 'Leitura' : 'Edição'}</td><td>${dataHora(x.inicio, agora)}</td><td>${x.fim ? `${Math.max(0.1, (Date.parse(x.fim) - Date.parse(x.inicio)) / 1000).toFixed(1).replace('.', ',')} s` : 'rodando'}</td><td class="${x.situacao}">${resumir(JSON.parse(x.detalhe) as Record<string, unknown>)}</td></tr>`)}</tbody></table></div>` : html`<p class="apoio">Nenhuma ainda.</p>`}</section>`);
   });
   r.post('/painel/coletar', (c) => {

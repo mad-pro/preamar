@@ -40,7 +40,7 @@ Tudo em um processo, com um banco SQLite em `dados/`. Backup é copiar esse arqu
 
 Sem chave, as notícias saem com o começo do texto original. Há dois jeitos de ter resumo:
 
-- **Com chave da API:** preencha `ANTHROPIC_API_KEY`. O modelo padrão é o `claude-opus-5-5`, e `MODELO_REDACAO` troca. São até 40 notícias por edição.
+- **Com chave da API:** preencha `MIMO_API_KEY` (modelo padrão `mimo-v2.6-pro`) ou `ANTHROPIC_API_KEY` (`claude-opus-5-5`). `MODELO_REDACAO` troca o modelo. São até 40 notícias por edição. No MiMo use a chave de uso avulso, `sk-`. As regras do Token Plan (`tp-`) proíbem uso em servidor, e a Xiaomi pode bloquear a chave: ela só é aceita com `MIMO_URL` preenchida, por conta e risco de quem usa. Para conferir a chave sem gravar nada: `npm run cli -- redacao testar`.
 - **Sem chave:** `npm run -s cli -- redacao 30 > pendentes.json` mostra as notícias sem resumo e as instruções. Peça a um assistente de código para escrever, depois use `npm run cli -- redacao gravar resumos.json` e `npm run cli -- republicar`.
 
 ## Publicar

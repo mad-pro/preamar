@@ -21,7 +21,7 @@ export interface Material {
   fontes: { veiculo: string; tipo: Nivel; data: string; titulo: string; texto: string }[];
 }
 
-/** Quem escreve. Com chave é a API da Anthropic; sem chave, o comando `npm run cli -- redacao` recebe textos prontos. */
+/** Quem escreve. Com chave é a API da Anthropic ou do MiMo; sem chave, o comando `npm run cli -- redacao` recebe textos prontos. */
 export interface Redator {
   nome: string;
   escrever(m: Material): Promise<Sintese>;
@@ -78,6 +78,8 @@ export function gravarSintese(db: Banco, id: number, bruta: unknown, por: string
 export interface ResultadoDaRedacao {
   escritas: number;
   falhas: number;
+  /** O motivo da última falha, para aparecer no painel. */
+  motivo?: string;
   parou?: string;
 }
 
@@ -95,6 +97,7 @@ export async function redigir(db: Banco, redator: Redator | null, ids: number[],
         } catch (e) {
           r.falhas++;
           if (e instanceof RedacaoParada) r.parou = e.message;
+          else r.motivo = (e instanceof Error ? e.message : String(e)).slice(0, 200);
         }
       }
     }),

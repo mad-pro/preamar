@@ -12,7 +12,9 @@ const esquema = z.object({
   AGENDA: z.preprocess(vazioVira, z.enum(['ligada', 'desligada']).default('ligada')),
   COLETA_MINUTOS: z.preprocess(vazioVira, z.coerce.number().int().min(5).max(720).default(30)),
   REDACAO: z.preprocess(vazioVira, z.enum(['auto', 'desligada']).default('auto')),
-  MODELO_REDACAO: z.preprocess(vazioVira, z.string().default('claude-opus-5-5')),
+  MODELO_REDACAO: texto(),
+  MIMO_API_KEY: texto(),
+  MIMO_URL: texto(),
   ANTHROPIC_API_KEY: texto(),
   ANTHROPIC_AUTH_TOKEN: texto(),
   PAGAMENTO: z.preprocess(vazioVira, z.enum(['desligado', 'teste']).default('desligado')),
@@ -23,6 +25,35 @@ const esquema = z.object({
   AGENTE_HTTP: z.preprocess(vazioVira, z.string().default('feed-reader/1.0')),
 });
 
+export type Provedor = 'anthropic' | 'mimo';
+export interface ConfigDaRedacao {
+  ligada: boolean;
+  provedor: Provedor;
+  modelo: string;
+  /** Endereço do MiMo, quando não é o de uso avulso. */
+  endereco?: string;
+  /** Há chave, mas ela não serve. O site continua no ar e o painel mostra o porquê. */
+  problema?: string;
+}
+const PADRAO: Record<Provedor, string> = { anthropic: 'claude-opus-5-5', mimo: 'mimo-v2.6-pro' };
+
+/** Uma chave basta: a que estiver preenchida escolhe o provedor. Com as duas, vale a do MiMo. */
+function lerRedacao(e: { REDACAO: string; MODELO_REDACAO?: string | undefined; MIMO_API_KEY?: string | undefined; MIMO_URL?: string | undefined; ANTHROPIC_API_KEY?: string | undefined; ANTHROPIC_AUTH_TOKEN?: string | undefined }): ConfigDaRedacao {
+  const provedor: Provedor = e.MIMO_API_KEY ? 'mimo' : 'anthropic';
+  // Trocar de provedor e esquecer o modelo antigo não pode derrubar os resumos.
+  const doOutro = e.MODELO_REDACAO?.startsWith(provedor === 'mimo' ? 'claude' : 'mimo');
+  const modelo = e.MODELO_REDACAO && !doOutro ? e.MODELO_REDACAO : PADRAO[provedor];
+  const endereco = provedor === 'mimo' && e.MIMO_URL ? e.MIMO_URL.replace(/\/+$/, '') : undefined;
+  // A chave só viaja para o domínio da Xiaomi, mesmo que alguém erre o endereço.
+  const deFora = endereco && !(URL.canParse(endereco) && new URL(endereco).protocol === 'https:' && /(^|\.)xiaomimimo\.com$/.test(new URL(endereco).hostname));
+  const problema = deFora
+    ? 'MIMO_URL precisa ser um endereço https de xiaomimimo.com.'
+    : e.MIMO_API_KEY?.startsWith('tp-') && !endereco
+      ? 'A chave é do Token Plan do MiMo. As regras dele proíbem o uso em servidor, e a Xiaomi pode bloquear a chave. Use a de uso avulso, que começa com sk-, ou assuma o risco preenchendo MIMO_URL com o endereço do plano.'
+      : undefined;
+  return { ligada: e.REDACAO === 'auto' && !problema && Boolean(e.MIMO_API_KEY ?? e.ANTHROPIC_API_KEY ?? e.ANTHROPIC_AUTH_TOKEN), provedor, modelo, ...(endereco ? { endereco } : {}), ...(problema ? { problema } : {}) };
+}
+
 export interface Config {
   porta: number;
   host: string;
@@ -31,7 +62,7 @@ export interface Config {
   cadastro: 'aberto' | 'convite' | 'fechado';
   agenda: boolean;
   coletaMinutos: number;
-  redacao: { ligada: boolean; modelo: string };
+  redacao: ConfigDaRedacao;
   pagamento: 'desligado' | 'teste';
   email: { chave?: string; de?: string; contato?: string };
   proxy: boolean;
@@ -61,10 +92,7 @@ export function lerConfig(env: Record<string, string | undefined> = process.env)
     cadastro: e.CADASTRO,
     agenda: e.AGENDA === 'ligada',
     coletaMinutos: e.COLETA_MINUTOS,
-    redacao: {
-      ligada: e.REDACAO === 'auto' && Boolean(e.ANTHROPIC_API_KEY ?? e.ANTHROPIC_AUTH_TOKEN),
-      modelo: e.MODELO_REDACAO,
-    },
+    redacao: lerRedacao(e),
     pagamento: e.PAGAMENTO,
     email: {
       ...(e.RESEND_API_KEY ? { chave: e.RESEND_API_KEY } : {}),

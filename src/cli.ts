@@ -8,7 +8,7 @@ import { trocarSenha } from './contas/usuarios.ts';
 import { Agenda } from './edicoes/agenda.ts';
 import { agoraDe } from './edicoes/leitura.ts';
 import { itensDe, reunirPorSintese, ultimaEdicao, vezAtual } from './edicoes/publicar.ts';
-import { redatorAnthropic } from './redacao/anthropic.ts';
+import { criarRedator } from './redacao/anthropic.ts';
 import { gravarSintese, INSTRUCOES, materialDe } from './redacao/redator.ts';
 import { criarBuscador } from './rede.ts';
 
@@ -17,6 +17,7 @@ const AJUDA = `Uso: npm run cli -- <comando>
   coletar                      lê todas as fontes agora
   publicar                     publica a edição da vez
   redacao [quantas]            mostra, em JSON, as notícias sem resumo e as instruções de escrita
+  redacao testar [quantas]     escreve 3 resumos com a chave configurada e mostra, sem gravar
   redacao gravar <arquivo>     grava resumos prontos: [{ "id": 1, "titulo": "...", "resumo": "...", "importa": "...", "categoria": "...", "relevancia": "..." }]
   republicar                   refaz a última edição com os resumos gravados
   senha <email>                cria uma senha nova e mostra na tela`;
@@ -25,7 +26,7 @@ const config = lerConfig();
 const db = new Banco(config.banco);
 const agora = () => new Date();
 const [comando, ...args] = process.argv.slice(2);
-const agenda = () => new Agenda({ db, buscar: criarBuscador(config.agenteHttp), redator: config.redacao.ligada ? redatorAnthropic(config.redacao.modelo) : null, agora, coletaMinutos: config.coletaMinutos });
+const agenda = () => new Agenda({ db, buscar: criarBuscador(config.agenteHttp), redator: criarRedator(config.redacao), agora, coletaMinutos: config.coletaMinutos });
 
 /** As que estão na última edição, depois as que entraram desde então. */
 function semResumo(quantas: number): number[] {
@@ -55,6 +56,16 @@ try {
       }
     }
     console.log(`${ids.length} resumos gravados. ${reunirPorSintese(db, ids)} histórias repetidas foram juntadas.`);
+  } else if (comando === 'redacao' && args[0] === 'testar') {
+    const redator = criarRedator(config.redacao);
+    if (!redator) throw new Error(config.redacao.problema ?? 'Falta a chave da API no ambiente.');
+    const ids = db.todos<{ id: number }>('select id from historias where usuario_id is null order by ultima_em desc, nota desc limit 60').slice(0, Math.min(10, Number(args[1]) || 3));
+    for (const { id } of ids) {
+      const material = materialDe(db, id);
+      const inicio = Date.now();
+      const s = await redator.escrever(material);
+      console.log(`\n${material.fontes.map((f) => `${f.veiculo}: ${f.titulo}`).join('\n')}\n  > ${s.titulo}\n  > ${s.resumo}\n  > Por que importa: ${s.importa || '(vazio)'}\n  > ${s.categoria}, relevância ${s.relevancia}, ${((Date.now() - inicio) / 1000).toFixed(1)} s`);
+    }
   } else if (comando === 'redacao') {
     const ids = semResumo(Number(args[0]) || 30);
     console.log(JSON.stringify({ instrucoes: INSTRUCOES, historias: ids.map((id) => materialDe(db, id)) }, null, 1));

@@ -196,7 +196,7 @@ O resumo: guardamos o mínimo para o serviço funcionar, não vendemos dados e v
 Ao ligar um assistente, ele lê as notícias e os dados do plano na sua conta. A conversa com ele segue as regras da empresa dele. O ${marca.nome} recebe só o que o assistente escreve no pedido.
 
 ## Quem mais participa
-- **Anthropic**, se a escrita por inteligência artificial estiver ligada: recebe só textos das notícias, nunca suas pesquisas ou dados da conta.
+- **${s.config.redacao.provedor === 'mimo' ? 'Xiaomi (MiMo)' : 'Anthropic'}**, se a escrita por inteligência artificial estiver ligada: recebe só textos das notícias, nunca suas pesquisas ou dados da conta.
 - **Resend**, se o envio de e-mail estiver ligado: recebe seu e-mail e o texto da mensagem.
 - A empresa que hospeda o servidor.
 
