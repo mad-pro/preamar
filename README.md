@@ -31,8 +31,10 @@ O teste de telas usa o Chromium do Playwright. Se ele não existir no computador
 2. **Histórias** (`src/historias`): junta a mesma notícia de várias fontes, calcula o selo e a nota por regra.
 3. **Redação** (`src/redacao`): escreve o resumo em português. É opcional.
 4. **Edições** (`src/edicoes`): escolhe até 20 notícias e publica. Edição publicada não muda.
-5. **Busca** (`src/busca`): procura no acervo e acerta a consulta. Só gasta quando encontra.
-6. **Assistentes** (`src/oauth`, `src/mcp`): login OAuth 2.1 e 11 ferramentas MCP.
+5. **Filtro** (`src/interesses`): separa o que toca nos interesses de cada pessoa do que é ruído, monta o prompt pronto e guarda as notícias salvas.
+6. **Repositórios** (`src/repositorios`): lista de projetos de código aberto escolhida por quem administra. Os dados vêm do GitHub uma vez por dia.
+7. **Busca** (`src/busca`): procura no acervo e acerta a consulta. Só gasta quando encontra.
+8. **Assistentes** (`src/oauth`, `src/mcp`): login OAuth 2.1 e 15 ferramentas MCP. Quem administra tem mais duas, para a lista de repositórios.
 
 Tudo em um processo, com um banco SQLite em `dados/`. Backup é copiar esse arquivo com o servidor parado, ou `sqlite3 dados/preamar.db ".backup copia.db"` com ele ligado.
 

@@ -1,24 +1,30 @@
 import { Hono } from 'hono';
-import { html } from 'hono/html';
+import { html, raw } from 'hono/html';
 import { aprontar, consultar, historiaVisivel, reabrir, type HistoriaPronta } from '../busca/consultar.ts';
 import { descobrirFonte } from '../coleta/descobrir.ts';
 import type { Fonte } from '../coleta/coletor.ts';
 import { cancelarNoFim, mudarPlano, saldoDe } from '../contas/assinaturas.ts';
 import { ehPlano, planos, precoDe } from '../contas/planos.ts';
 import { Aviso, campoNome, excluirConta, exportarConta, senhaConfere, trocarSenha, validar } from '../contas/usuarios.ts';
-import { agoraDe, assuntosDoAcervo, daEdicao, historiasDoAssunto, mareDoDia, minhasNovidades, tocaNosInteresses, type AssuntoNoAcervo } from '../edicoes/leitura.ts';
+import { PEDIDO_DO_FILTRO } from '../ajuda.ts';
+import { pronta } from '../edicoes/escrita.ts';
+import { agoraDe, assuntosDoAcervo, daEdicao, historiasDoAssunto, mareDoDia, minhasNovidades, type AssuntoNoAcervo } from '../edicoes/leitura.ts';
 import { ehPeriodo, nomesDePeriodo, proximaVez, ultimaEdicao, type Edicao, type FonteDoItem, type Historia, type ItemDeEdicao } from '../edicoes/publicar.ts';
 import { categorias, type Categoria } from '../historias/categoria.ts';
 import { selos } from '../historias/confianca.ts';
 import { estrearVigia, filtroDosTermos, type Vigia } from '../historias/vigias.ts';
+import { arrumarTermos, ehPeriodoDoFiltro, LETRAS_DO_FILTRO, paraMim, periodos, tocaNosInteresses, type PeriodoDoFiltro } from '../interesses/filtro.ts';
+import { ehObjetivo, montarPrompt, objetivos } from '../interesses/prompt.ts';
+import { contarSalvas, ehAcaoDeSalvar, idsSalvos, listarSalvas, mudarSalva } from '../interesses/salvas.ts';
 import { marca } from '../marca.ts';
 import { conexoesDe, criarChave, recursoDe, revogar } from '../oauth/servidor.ts';
 import { ErroDeRede } from '../rede.ts';
+import { alertasDe, licencaDe, listarRepositorios, niveis, type Repositorio } from '../repositorios/repositorios.ts';
 import { dataHora, dataLocal, dataPorExtenso, dataValida, diaDaSemana, HORA, horaTexto, haQuanto, instante, partes, somarDias } from '../tempo.ts';
 import { cortar, plural } from '../texto.ts';
-import { campo, dentro, depois, esquecerCookie, formulario, type Amb, type C, type Sistema } from './base.ts';
+import { caminhoSeguro, campo, dentro, depois, esquecerCookie, formulario, type Amb, type C, type Sistema } from './base.ts';
 import { mare, type Marca } from './mare.ts';
-import { aviso, campoDe, cartao, copiavel, pagina, selo, vazio, type Cartao, type Html } from './visual.ts';
+import { aviso, botaoDeSalvar, campoDe, cartao as desenhar, copiavel, pagina, pedidoParaCopiar, selo, vazio, type Cartao, type Html } from './visual.ts';
 
 export const cartaoDeItem = (i: ItemDeEdicao, marcas: string[] = []): Cartao => ({
   id: i.historia_id, titulo: i.titulo, resumo: i.resumo, importa: i.importa, sintese: i.sintese_por !== null, evidencia: i.evidencia, veiculos: i.veiculos,
@@ -42,13 +48,20 @@ export function rotasDoPortal(s: Sistema) {
   const r = new Hono<Amb>();
   const { db } = s;
   const eu = (c: C) => c.get('usuario')!;
-  for (const p of ['/hoje', '/agora', '/edicoes/*', '/edicoes', '/pesquisa', '/assuntos', '/assuntos/*', '/historias/*', '/vigias', '/vigias/*', '/fontes', '/fontes/*', '/conexoes', '/conexoes/*', '/conta', '/conta/*', '/assinar/*', '/suporte']) r.use(p, dentro);
+  for (const p of ['/hoje', '/agora', '/edicoes/*', '/edicoes', '/pesquisa', '/assuntos', '/assuntos/*', '/historias/*', '/para-mim', '/para-mim/*', '/salvas', '/repositorios', '/vigias', '/vigias/*', '/fontes', '/fontes/*', '/conexoes', '/conexoes/*', '/conta', '/conta/*', '/assinar/*', '/suporte']) r.use(p, dentro);
+
+  /** Os cartões de uma página, cada um sabendo se já está salvo e para onde voltar. */
+  const cartoes = (c: C, lista: Cartao[], nivel?: 'h2' | 'h3') => {
+    const salvas = idsSalvos(db, eu(c).id);
+    const voltar = daqui(c);
+    return lista.map((i) => desenhar({ ...i, salvar: { salva: salvas.has(i.id ?? 0), voltar, ...i.salvar } }, s.agora(), nivel));
+  };
+  const daqui = (c: C) => { const u = new URL(c.req.url); u.searchParams.delete('ok'); return u.pathname + u.search; };
 
   /* ---------- edições ---------- */
 
   const corpoDaEdicao = (c: C, e: Edicao, itens: ItemDeEdicao[]): Html => {
     const u = eu(c);
-    const agora = s.agora();
     const toca = tocaNosInteresses(db, u.interesses, itens.flatMap((i) => i.historia_id ?? []));
     const marcasDe = (i: ItemDeEdicao) => [...(i.atualizacao ? ['atualização'] : []), ...(toca.has(i.historia_id ?? -1) ? ['toca nos seus interesses'] : [])];
     const destaques = itens.filter((i) => i.destaque);
@@ -57,12 +70,19 @@ export function rotasDoPortal(s: Sistema) {
     const semSintese = itens.filter((i) => !i.sintese_por).length;
     return html`
       ${semSintese > itens.length / 2 ? aviso('Estas notícias ainda estão sem resumo em português. Você vê o começo do texto original, com o link.', 'nota') : ''}
-      <section class="secao destaques" aria-labelledby="t-destaques"><h2 id="t-destaques">Destaques</h2>${destaques.map((i) => cartao(cartaoDeItem(i, marcasDe(i)), agora))}</section>
-      ${secoes.map(([nome, lista]) => html`<section class="secao" aria-labelledby="t-${nome}"><h2 id="t-${nome}">${categorias[nome]}</h2>${lista.map((i) => cartao(cartaoDeItem(i, marcasDe(i)), agora))}</section>`)}
-      ${novidades.length ? html`<section class="secao" aria-labelledby="t-suas"><h2 id="t-suas">Das suas fontes</h2>${novidades.map((h) => cartao(cartaoPronto(aprontar(db, h)), agora))}</section>` : ''}`;
+      <section class="secao destaques" aria-labelledby="t-destaques"><h2 id="t-destaques">Destaques</h2>${cartoes(c, destaques.map((i) => cartaoDeItem(i, marcasDe(i))))}</section>
+      ${secoes.map(([nome, lista]) => html`<section class="secao" aria-labelledby="t-${nome}"><h2 id="t-${nome}">${categorias[nome]}</h2>${cartoes(c, lista.map((i) => cartaoDeItem(i, marcasDe(i))))}</section>`)}
+      ${novidades.length ? html`<section class="secao" aria-labelledby="t-suas"><h2 id="t-suas">Das suas fontes</h2>${cartoes(c, novidades.map((h) => cartaoPronto(aprontar(db, h))))}</section>` : ''}`;
   };
   const numeros = (e: Edicao, itens: number) =>
     html`<p class="numeros">${plural(itens, 'notícia', 'notícias')} de ${plural(e.lidas, 'publicação lida', 'publicações lidas')} desde ${horaTexto(e.inicio)}${dataLocal(new Date(e.inicio)) === e.data ? '' : ` de ${diaDaSemana(e.inicio)}`}.</p>`;
+
+  /** Uma linha no alto da edição que leva ao filtro. */
+  const convite = (c: C) => {
+    if (!eu(c).interesses) return html`<p class="depois">Quer ler menos? <a href="/para-mim">Diga o que interessa a você</a> e o resto sai da frente.</p>`;
+    const { total } = paraMim(db, eu(c), s.agora());
+    return html`<p class="depois"><a href="/para-mim">${total ? `${plural(total, 'notícia toca', 'notícias tocam')} no que interessa a você` : 'Nada toca nos seus interesses'}</a> nas últimas 24 horas.</p>`;
+  };
 
   r.get('/hoje', (c) => {
     const agora = s.agora();
@@ -87,6 +107,7 @@ export function rotasDoPortal(s: Sistema) {
         </header>
         ${quadroDaMare(s, hoje, itens.filter((i) => i.destaque).map((i) => ({ id: i.historia_id, titulo: i.titulo, quando: i.quando })))}
         ${depoisDela ? html`<p class="depois"><a href="/agora">${plural(depoisDela, 'notícia entrou', 'notícias entraram')} depois desta edição</a>. A próxima sai às ${horaTexto(proxima.fim)}.</p>` : html`<p class="depois">A próxima edição sai às ${horaTexto(proxima.fim)}.</p>`}
+        ${convite(c)}
         ${corpoDaEdicao(c, e, itens)}
         <nav class="passos" aria-label="Edições">${anterior ? html`<a href="/edicoes/${anterior.data}/${anterior.periodo}">Edição anterior</a>` : html`<span></span>`}<a href="/edicoes">Todas as edições</a></nav>`,
     });
@@ -129,7 +150,7 @@ export function rotasDoPortal(s: Sistema) {
     return pagina(c, {
       titulo: 'Agora', ativa: 'agora',
       corpo: html`<header class="cabeca"><h1>Agora</h1><p class="numeros">O que entrou desde ${dataHora(desde, agora)}, do mais importante para o menos. ${lida ? `Última leitura das fontes: ${haQuanto(lida, agora)}.` : ''} A próxima edição sai às ${horaTexto(proxima.fim)}.</p></header>
-        ${historias.length ? html`<section class="secao">${historias.map((h) => cartao(cartaoPronto(aprontar(db, h), toca.has(h.id) ? ['toca nos seus interesses'] : []), agora, 'h2'))}</section>${total > historias.length ? html`<p class="numeros">Mostrando ${historias.length} de ${total}.</p>` : ''}` : vazio('Maré baixa', 'Nada de novo desde a última edição.', html`<a class="botao" href="/hoje">Ler a edição</a>`)}`,
+        ${historias.length ? html`<section class="secao">${cartoes(c, historias.map((h) => cartaoPronto(aprontar(db, h), toca.has(h.id) ? ['toca nos seus interesses'] : [])), 'h2')}</section>${total > historias.length ? html`<p class="numeros">Mostrando ${historias.length} de ${total}.</p>` : ''}` : vazio('Maré baixa', 'Nada de novo desde a última edição.', html`<a class="botao" href="/hoje">Ler a edição</a>`)}`,
     });
   });
 
@@ -150,11 +171,125 @@ export function rotasDoPortal(s: Sistema) {
         ${p.resumo ? html`<p class="${p.sintese ? 'resumo' : 'resumo original'}">${p.resumo}</p>` : ''}
         ${p.sintese ? '' : html`<p class="miudo">Trecho do texto original. O resumo em português ainda não foi escrito.</p>`}
         ${p.importa ? html`<p class="importa"><strong>Por que importa</strong> ${p.importa}</p>` : ''}
+        ${botaoDeSalvar(p.id, p.titulo, { salva: idsSalvos(db, eu(c).id).has(p.id), voltar: daqui(c) })}
         <section class="porque"><h2>${selos[p.evidencia].nome}</h2><p>${selos[p.evidencia].explica} <a href="/ajuda/selos">Como o selo é calculado</a></p></section>
         <section><h2>Quem publicou, em ordem</h2><ol class="fio">${emOrdem.map((f) => html`<li><time datetime="${f.quando}">${f.estimada ? 'visto em ' : ''}${dataHora(f.quando, agora)}</time><a href="${f.url}" rel="noopener nofollow" target="_blank"><strong>${f.nome}</strong><span>${f.titulo}</span></a>${f.discussao ? html`<a class="conversa" href="${f.discussao}" rel="noopener nofollow" target="_blank">Ver a conversa</a>` : ''}</li>`)}</ol></section>
         ${assuntos.length ? html`<section><h2>Assuntos</h2><p class="etiquetas">${assuntos.map((a) => html`<a href="/assuntos/${a.chave}">${a.nome}</a>`)}</p></section>` : ''}
         ${edicoes.length ? html`<p class="miudo">Saiu em: ${edicoes.map((e, i) => html`${i ? ', ' : ''}<a href="/edicoes/${e.data}/${e.periodo}">${nomesDePeriodo[e.periodo].toLowerCase()} de ${dataPorExtenso(e.data)}</a>`)}.</p>` : ''}
       </article>`,
+    });
+  });
+
+  r.post('/historias/:id/salvar', async (c) => {
+    const id = /^\d+$/.test(c.req.param('id')) ? Number(c.req.param('id')) : 0;
+    const f = await formulario(c);
+    const acao = campo(f, 'acao');
+    if (!ehAcaoDeSalvar(acao) || !historiaVisivel(db, eu(c).id, id)) return c.notFound();
+    mudarSalva(db, eu(c).id, id, acao, s.agora());
+    if (c.req.header('accept') === 'application/json') return c.json({ salva: acao !== 'tirar' });
+    return depois(c, caminhoSeguro(campo(f, 'voltar'), '/salvas'), { salvar: 'salva', tirar: 'salva-fora', lida: 'salva-lida', nao_lida: 'salva-volta' }[acao]);
+  });
+
+  r.get('/salvas', (c) => {
+    const lidas = c.req.query('ver') === 'lidas';
+    const n = contarSalvas(db, eu(c).id);
+    const hs = listarSalvas(db, eu(c).id, lidas);
+    return pagina(c, {
+      titulo: lidas ? 'Salvas já lidas' : 'Salvas', ativa: 'salvas',
+      corpo: html`<header class="cabeca"><h1>Salvas</h1><p class="numeros">O que você guardou para ler com calma.</p></header>
+        ${trocas('Salvas', [['/salvas', `Para ler (${n.paraLer})`, !lidas], ['/salvas?ver=lidas', `Lidas (${n.lidas})`, lidas]])}
+        ${!lidas && hs.length ? html`<p class="lado-a-lado"><a class="botao claro" href="/para-mim/prompt?de=salvas">Gerar prompt com estas</a></p>` : ''}
+        ${hs.length
+          ? html`<section class="secao">${cartoes(c, hs.map((h) => ({ ...cartaoPronto(aprontar(db, h)), salvar: { salva: true, voltar: daqui(c), lida: lidas } })), 'h2')}</section>`
+          : lidas ? vazio('Nenhuma lida ainda', 'Quando você marcar uma notícia salva como lida, ela vem para cá.') : vazio('Nada para ler', 'Use o botão Salvar em qualquer notícia. Ela espera aqui até você ler.', html`<a class="botao" href="/hoje">Abrir a edição</a>`)}`,
+    });
+  });
+
+  /* ---------- para mim ---------- */
+
+  const trocas = (nome: string, itens: [href: string, texto: string, aqui: boolean][]) =>
+    html`<nav class="trocas" aria-label="${nome}">${itens.map(([href, texto, aqui]) => html`<a href="${href}"${raw(aqui ? ' aria-current="page"' : '')}>${texto}</a>`)}</nav>`;
+  const formularioDoFiltro = (c: C, voltar: string) => html`<form method="post" action="/conta/interesses" class="formulario"><input type="hidden" name="voltar" value="${voltar}" />
+    ${campoDe({ nome: 'interesses', rotulo: 'O que interessa', valor: eu(c).interesses, linhas: 8, max: LETRAS_DO_FILTRO, obrigatorio: false, dica: 'Temas, ferramentas e empresas, separados por vírgula. Cada termo vale como expressão exata. Um asterisco na frente marca prioridade.', exemplo: '*Claude Code, notas fiscais, automação' })}
+    ${campoDe({ nome: 'ruido', rotulo: 'O que é ruído', valor: eu(c).ruido, linhas: 5, max: LETRAS_DO_FILTRO, obrigatorio: false, dica: 'A notícia com um destes termos no título ou no resumo fica escondida, a não ser que toque numa prioridade.', exemplo: 'ações, processo, celebridade' })}
+    <button class="botao">Salvar filtro</button></form>`;
+  const periodoPedido = (c: C): PeriodoDoFiltro => { const p = c.req.query('de'); return ehPeriodoDoFiltro(p) ? p : 'dia'; };
+
+  r.get('/para-mim', (c) => {
+    const u = eu(c);
+    if (!u.interesses) {
+      return pagina(c, {
+        titulo: 'Para mim', ativa: 'para-mim',
+        corpo: html`<header class="cabeca"><h1>Para mim</h1><p class="numeros">Diga o que interessa e o que é ruído. O ${marca.nome} separa as notícias e monta um prompt para o seu assistente ler no seu lugar.</p></header>
+          <section class="novo"><h2>Monte seu filtro</h2>${formularioDoFiltro(c, '/para-mim')}</section>
+          <section><h2>Ou peça ao seu assistente</h2><p class="apoio">Com o ${marca.nome} <a href="/conexoes">conectado</a>, ele monta a lista a partir do que já sabe do seu trabalho.</p>${pedidoParaCopiar(PEDIDO_DO_FILTRO)}</section>`,
+      });
+    }
+    const agora = s.agora();
+    const periodo = periodoPedido(c);
+    const f = paraMim(db, u, agora, periodo);
+    const marcasDe = (i: (typeof f.itens)[number]) => [...i.motivos.slice(0, 3), ...(i.anteriores ? [`e mais ${plural(i.anteriores, 'versão', 'versões')}`] : [])];
+    return pagina(c, {
+      titulo: 'Para mim', ativa: 'para-mim',
+      corpo: html`<header class="cabeca"><h1>Para mim</h1><p class="numeros">${plural(f.total, 'notícia toca', 'notícias tocam')} no que interessa a você, de ${f.lidas} nas últimas ${periodos[periodo].nome}.${f.total > f.itens.length ? ` Estas são as ${f.itens.length} mais importantes.` : ''}</p></header>
+        ${trocas('Período', Object.entries(periodos).map(([k, p]) => [`/para-mim?de=${k}`, p.nome, k === periodo]))}
+        <p class="lado-a-lado"><a class="botao" href="/para-mim/prompt?de=${periodo}">Gerar prompt</a><a class="botao claro" href="#ajustar">Ajustar filtro</a></p>
+        ${f.itens.length ? html`<section class="secao" aria-label="Do seu filtro">${cartoes(c, f.itens.map((i) => cartaoPronto(aprontar(db, i.historia), marcasDe(i))), 'h2')}</section>` : vazio('Nada do seu filtro agora', 'Olhe um período maior ou some termos à lista.')}
+        ${f.grandes.length ? html`<section class="secao" aria-labelledby="t-grandes"><h2 id="t-grandes">Fora da sua lista, mas grandes</h2>${cartoes(c, f.grandes.map((h) => cartaoPronto(aprontar(db, h))))}</section>` : ''}
+        <section class="perguntas"><h2>O que ficou de fora</h2>
+          ${f.ruido.length ? html`<details><summary>${plural(f.ruido.length, 'notícia escondida', 'notícias escondidas')} por ser ruído</summary><ul class="escondidas">${f.ruido.slice(0, 40).map(({ historia: h, termo }) => html`<li><a href="/historias/${h.id}">${h.sintese_titulo ?? h.titulo}</a> <small>por causa de "${termo}"</small></li>`)}</ul></details>` : html`<p class="apoio">Nenhuma notícia foi escondida como ruído.</p>`}
+          <p class="apoio">O que não toca na sua lista continua em <a href="/hoje">Hoje</a> e em <a href="/agora">Agora</a>.</p></section>
+        <section class="novo" id="ajustar"><h2>Ajustar filtro</h2>${formularioDoFiltro(c, `/para-mim?de=${periodo}`)}</section>`,
+    });
+  });
+
+  r.get('/para-mim/prompt', (c) => {
+    const u = eu(c);
+    const agora = s.agora();
+    const salvas = c.req.query('de') === 'salvas';
+    const periodo = periodoPedido(c);
+    const pedido = c.req.query('para');
+    const objetivo = ehObjetivo(pedido) ? pedido : 'resumo';
+    const f = salvas || !u.interesses ? null : paraMim(db, u, agora, periodo);
+    const itens = f ? f.itens.map((i) => pronta(aprontar(db, i.historia), [`toca em ${i.motivos.join(', ')}`])) : salvas ? listarSalvas(db, u.id, false, 40).map((h) => pronta(aprontar(db, h))) : [];
+    const grandes = f ? f.grandes.map((h) => pronta(aprontar(db, h))) : [];
+    const prompt = itens.length || grandes.length ? montarPrompt({ gosto: u, objetivo, itens, grandes, agora }) : null;
+    const opcao = (nome: string, valor: string, texto: string, certa: boolean) => html`<label><input type="radio" name="${nome}" value="${valor}"${raw(certa ? ' checked' : '')} /><span>${texto}</span></label>`;
+    return pagina(c, {
+      titulo: 'Gerar prompt', ativa: salvas ? 'salvas' : 'para-mim',
+      corpo: html`<header class="cabeca"><p class="dia"><a href="${salvas ? '/salvas' : '/para-mim'}">${salvas ? 'Salvas' : 'Para mim'}</a></p><h1>Gerar prompt</h1><p class="numeros">Um pedido pronto, com as notícias dentro. Copie e cole no assistente que você usa, e ele lê no seu lugar.</p></header>
+        <form method="get" action="/para-mim/prompt" class="formulario de-prompt">
+          <fieldset class="escolhas"><legend>O que você quer</legend>${Object.entries(objetivos).map(([k, o]) => opcao('para', k, o.nome, k === objetivo))}</fieldset>
+          <fieldset class="escolhas"><legend>Com quais notícias</legend>${Object.entries(periodos).map(([k, p]) => opcao('de', k, `Do meu filtro, últimas ${p.nome}`, !salvas && k === periodo))}${opcao('de', 'salvas', 'As que salvei para ler', salvas)}</fieldset>
+          <button class="botao claro">Montar de novo</button></form>
+        ${prompt
+          ? html`<section class="prompt-pronto"><div class="lado-a-lado"><h2><label for="prompt">Prompt pronto</label></h2><button type="button" class="botao" data-copiar-de="prompt">Copiar prompt</button></div><p class="apoio">${plural(itens.length + grandes.length, 'notícia', 'notícias')}, cerca de ${(Math.ceil(prompt.split(/\s+/).length / 100) * 100).toLocaleString('pt-BR')} palavras.</p><textarea id="prompt" rows="18" readonly>${prompt}</textarea></section>`
+          : salvas ? vazio('Você não tem notícia para ler', 'Salve algumas e volte aqui.', html`<a class="botao" href="/hoje">Abrir a edição</a>`)
+            : !u.interesses ? vazio('Falta o seu filtro', 'O prompt usa as notícias que tocam no que interessa a você.', html`<a class="botao" href="/para-mim">Montar meu filtro</a>`)
+              : vazio('Nada do seu filtro neste período', 'Escolha um período maior ou some termos à lista.')}`,
+    });
+  });
+
+  /* ---------- repositórios ---------- */
+
+  const fichaDoRepositorio = (x: Repositorio, agora: Date) => html`<article class="repositorio">
+    <h3><a href="https://github.com/${x.nome}" rel="noopener nofollow" target="_blank">${x.nome}</a></h3>
+    <p class="linha-do-selo">${[x.linguagem, licencaDe(x), x.estrelas !== null && plural(x.estrelas, 'estrela', 'estrelas'), x.enviado_em && `mexido ${haQuanto(x.enviado_em, agora)}`].filter(Boolean).map((t) => html`<span>${t}</span>`)}</p>
+    <p class="resumo">${x.por_que}</p>
+    ${x.descricao ? html`<p class="miudo">O projeto se descreve assim: ${x.descricao}</p>` : ''}
+    ${alertasDe(x, agora).map((a) => html`<p class="alerta">${a}</p>`)}</article>`;
+
+  r.get('/repositorios', (c) => {
+    const agora = s.agora();
+    const por = Object.groupBy(listarRepositorios(db), (x) => x.nivel);
+    const dono = eu(c).papel === 'dono';
+    return pagina(c, {
+      titulo: 'Repositórios', ativa: 'repositorios',
+      corpo: html`<header class="cabeca"><h1>Repositórios</h1><p class="numeros">Projetos de IA de código aberto escolhidos à mão, com o motivo de cada um. Estrelas, licença e data vêm do GitHub uma vez por dia.</p></header>
+        ${dono ? html`<p class="lado-a-lado"><a class="botao claro" href="/painel/repositorios">Adicionar ou tirar</a></p>` : ''}
+        ${por.a_fundo || por.conhecer
+          ? Object.entries(niveis).map(([k, n]) => { const xs = por[k as keyof typeof niveis]; return xs ? html`<section class="secao" aria-labelledby="t-${k}"><h2 id="t-${k}">${n.nome}</h2><p class="apoio">${n.explica}</p>${xs.map((x) => fichaDoRepositorio(x, agora))}</section>` : ''; })
+          : vazio('Nenhum repositório ainda', dono ? 'Peça ao seu assistente para adicionar um, ou use o painel.' : 'Quando a equipe escolher o primeiro, ele aparece aqui.')}`,
     });
   });
 
@@ -189,7 +324,7 @@ export function rotasDoPortal(s: Sistema) {
           : semAssunto ? vazio('Faltou o assunto', 'Cite um tema, empresa, produto ou pessoa. Nenhuma consulta foi gasta.')
           : semSaldo ? vazio('Suas consultas acabaram', html`Encontrei notícias sobre isso, mas o plano ${feita.saldo.plano.nome} já usou as ${feita.saldo.plano.consultas} do mês. Elas renovam em ${dataPorExtenso(feita.saldo.renovaEm)}.`, html`<a class="botao" href="/planos">Ver planos</a>`)
           : !feita.itens.length ? vazio('Não encontrei nada sobre isso', html`Nenhuma consulta foi gasta. Tente o nome exato do produto, um período maior ou uma pergunta de cada vez.`, html`<a class="botao claro" href="/suporte?consulta=${codigo}">Avisar que faltou</a>`)
-          : html`<section class="secao"><h2>${plural(feita.total, 'notícia', 'notícias')}${feita.periodo.de ? ` desde ${dataPorExtenso(dataLocal(feita.periodo.de))}` : ''}${feita.periodo.ate ? ` até ${dataPorExtenso(dataLocal(feita.periodo.ate))}` : ''}</h2>${feita.itens.map((h) => cartao(cartaoPronto(h), agora))}</section>${paginacao(`/pesquisa?c=${codigo}`, feita.pagina, feita.pagina < feita.paginas)}`}`,
+          : html`<section class="secao"><h2>${plural(feita.total, 'notícia', 'notícias')}${feita.periodo.de ? ` desde ${dataPorExtenso(dataLocal(feita.periodo.de))}` : ''}${feita.periodo.ate ? ` até ${dataPorExtenso(dataLocal(feita.periodo.ate))}` : ''}</h2>${cartoes(c, feita.itens.map((h) => cartaoPronto(h)))}</section>${paginacao(`/pesquisa?c=${codigo}`, feita.pagina, feita.pagina < feita.paginas)}`}`,
     });
   });
 
@@ -215,7 +350,6 @@ export function rotasDoPortal(s: Sistema) {
   r.get('/assuntos/:chave', (c) => {
     const a = db.um<AssuntoNoAcervo>('select * from assuntos where chave = ?', c.req.param('chave'));
     if (!a) return c.notFound();
-    const agora = s.agora();
     const por = 30;
     const pag = Math.max(1, Number(c.req.query('pagina')) || 1);
     const { historias, total } = historiasDoAssunto(db, eu(c).id, a.id, { limite: por, pular: (pag - 1) * por });
@@ -223,7 +357,7 @@ export function rotasDoPortal(s: Sistema) {
     return pagina(c, {
       titulo: a.nome, ativa: 'assuntos',
       corpo: html`<header class="cabeca"><p class="dia"><a href="/assuntos">Assuntos</a></p><h1>${a.nome}</h1><p class="numeros">${plural(total, 'notícia', 'notícias')}, da mais nova para a mais antiga.</p></header>
-        ${dias.map(([dia, hs]) => html`<section class="secao dia-do-fio"><h2>${dataPorExtenso(dia)}</h2>${hs.map((h) => cartao(cartaoPronto(aprontar(db, h)), agora))}</section>`)}
+        ${dias.map(([dia, hs]) => html`<section class="secao dia-do-fio"><h2>${dataPorExtenso(dia)}</h2>${cartoes(c, hs.map((h) => cartaoPronto(aprontar(db, h))))}</section>`)}
         ${dias.length ? '' : vazio('Nada por aqui', 'Este assunto ainda não tem notícia visível para você.')}
         ${paginacao(`/assuntos/${a.chave}`, pag, pag * por < total)}`,
     });
@@ -279,7 +413,7 @@ export function rotasDoPortal(s: Sistema) {
     return pagina(c, {
       titulo: v.nome, ativa: 'vigias',
       corpo: html`<header class="cabeca"><p class="dia"><a href="/vigias">Vigias</a></p><h1>${v.nome}</h1><p class="numeros">Termos: ${v.termos}${v.ativa ? '' : '. Pausado.'}</p></header>
-        ${hs.length ? html`<section class="secao">${hs.map((h) => cartao(cartaoPronto(aprontar(db, h), h.novo ? ['novo'] : []), agora, 'h2'))}</section>` : vazio('Nada ainda', 'Quando uma notícia citar um dos termos, ela aparece aqui.')}`,
+        ${hs.length ? html`<section class="secao">${cartoes(c, hs.map((h) => cartaoPronto(aprontar(db, h), h.novo ? ['novo'] : [])), 'h2')}</section>` : vazio('Nada ainda', 'Quando uma notícia citar um dos termos, ela aparece aqui.')}`,
     });
   });
   r.post('/vigias/:id', async (c) => {
@@ -408,14 +542,14 @@ export function rotasDoPortal(s: Sistema) {
           <p class="medidor"><progress max="${x.plano.consultas}" value="${x.usadas}" aria-label="Consultas usadas"></progress><span>${x.usadas} de ${x.plano.consultas} consultas usadas. Renovam em ${dataPorExtenso(x.renovaEm)}.</span></p>
           ${x.cancelaNoFim ? html`${aviso(`Cancelamento marcado. Em ${dataPorExtenso(x.renovaEm)} a conta passa para o plano ${planos.praia.nome}.`, 'nota')}<form method="post" action="/conta/retomar"><button class="botao claro">Manter a assinatura</button></form>` : html`<p class="lado-a-lado"><a class="botao claro" href="/planos">Trocar de plano</a>${x.plano.centavos ? html`<a class="como-link" href="/conta/cancelar">Cancelar assinatura</a>` : ''}</p>`}
         </section>
-        <section><h2>Seus interesses</h2><form method="post" action="/conta/interesses" class="formulario">${campoDe({ nome: 'interesses', rotulo: 'Temas, ferramentas e empresas, separados por vírgula', valor: u.interesses, linhas: 3, max: 600, obrigatorio: false, dica: 'O que tocar nesta lista aparece marcado nas edições. Seu assistente também pode montar a lista.', exemplo: 'Claude Code, notas fiscais, automação' })}<button class="botao claro">Salvar interesses</button></form></section>
+        <section><h2>Seu filtro</h2>${formularioDoFiltro(c, '/conta')}</section>
         <section><h2>Últimas pesquisas</h2>${usos.length ? html`<table class="tabela"><thead><tr><th>Pergunta</th><th>Quando</th><th>Consulta</th></tr></thead><tbody>${usos.map((q) => html`<tr><td>${q.pergunta || 'Texto já apagado'}</td><td>${dataHora(q.criada_em, agora)}${q.canal === 'mcp' ? ', assistente' : ''}</td><td>${q.creditos ? 'gastou 1' : q.cobertura ? 'não gastou' : 'não achou'}</td></tr>`)}</tbody></table>` : html`<p class="apoio">Nenhuma ainda.</p>`}</section>
         <section><h2>Seus dados</h2>
           <form method="post" action="/conta/nome" class="formulario">${campoDe({ nome: 'nome', rotulo: 'Nome', valor: u.nome, completa: 'name', max: 80, erro: e('nome') })}<button class="botao claro">Salvar nome</button></form>
           <form method="post" action="/conta/senha" class="formulario">${campoDe({ nome: 'atual', rotulo: 'Senha atual', tipo: 'password', completa: 'current-password', erro: e('atual') })}${campoDe({ nome: 'senha', rotulo: 'Senha nova', tipo: 'password', completa: 'new-password', dica: '10 caracteres ou mais.', erro: e('senha') })}<button class="botao claro">Trocar senha</button></form>
           ${sessoes > 1 ? html`<form method="post" action="/conta/sessoes"><p>Sua conta está aberta em ${sessoes} lugares. <button class="como-link">Sair dos outros</button></p></form>` : ''}
           <p><a href="/conta/dados.json" download="${marca.chave}-meus-dados.json">Baixar uma cópia dos meus dados</a></p></section>
-        <section class="zona-perigo"><h2>Apagar a conta</h2><p>Apaga tudo na hora: pesquisas, fontes, vigias e conexões. Não tem volta.</p><form method="post" action="/conta/excluir" class="formulario">${campoDe({ nome: 'confirma', rotulo: 'Para confirmar, escreva sua senha', tipo: 'password', completa: 'current-password', erro: e('confirma') })}<button class="botao perigo">Apagar minha conta</button></form></section>`,
+        <section class="zona-perigo"><h2>Apagar a conta</h2><p>Apaga tudo na hora: pesquisas, salvas, filtro, fontes, vigias e conexões. Não tem volta.</p><form method="post" action="/conta/excluir" class="formulario">${campoDe({ nome: 'confirma', rotulo: 'Para confirmar, escreva sua senha', tipo: 'password', completa: 'current-password', erro: e('confirma') })}<button class="botao perigo">Apagar minha conta</button></form></section>`,
     });
   };
   const comAviso = async (c: C, f: () => Promise<Response> | Response) => {
@@ -432,9 +566,9 @@ export function rotasDoPortal(s: Sistema) {
     return depois(c, '/conta', 'nome');
   }));
   r.post('/conta/interesses', async (c) => {
-    const lista = [...new Set(campo(await formulario(c), 'interesses').split(/[,;\n]/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean))].slice(0, 40).join(', ').slice(0, 600);
-    db.rodar('update usuarios set interesses = ? where id = ?', lista, eu(c).id);
-    return depois(c, '/conta', 'interesses');
+    const f = await formulario(c);
+    db.rodar('update usuarios set interesses = ?, ruido = ? where id = ?', arrumarTermos(campo(f, 'interesses')), arrumarTermos(campo(f, 'ruido')), eu(c).id);
+    return depois(c, caminhoSeguro(campo(f, 'voltar'), '/para-mim'), 'interesses');
   });
   r.post('/conta/senha', (c) => comAviso(c, async () => {
     const f = await formulario(c);

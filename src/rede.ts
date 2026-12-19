@@ -91,7 +91,7 @@ export function criarBuscador(agenteHttp: string): Buscador {
     const sinal = AbortSignal.timeout(prazoMs);
     let url = conferirEndereco(endereco);
     for (let salto = 0; ; salto++) {
-      const r = await pedir(url, { 'user-agent': agenteHttp, 'accept-encoding': 'gzip, br, deflate', ...cabecalhos }, limiteBytes, sinal);
+      const r = await apresentar(agenteHttp, (agente) => pedir(url, { 'user-agent': agente, 'accept-encoding': 'gzip, br, deflate', ...cabecalhos }, limiteBytes, sinal));
       const destino = r.cabecalhos['location'];
       if (![301, 302, 303, 307, 308].includes(r.status) || !destino) return r;
       if (salto >= redirecionamentos) throw new ErroDeRede('redirecionamento', 'O endereço redireciona demais.');
@@ -100,7 +100,14 @@ export function criarBuscador(agenteHttp: string): Buscador {
   };
 }
 
-function pedir(url: URL, headers: Record<string, string>, limite: number, signal: AbortSignal): Promise<RespostaRede> {
+/** Alguns sites dizem "não existe" a quem não se apresenta no formato comum de leitor automático. Recusa (403) é respeitada. */
+export async function apresentar(agente: string, pedirComo: (agente: string) => Promise<RespostaRede>): Promise<RespostaRede> {
+  const r = await pedirComo(agente);
+  return r.status === 404 && !agente.startsWith('Mozilla/') ? pedirComo(`Mozilla/5.0 (compatible; ${agente})`) : r;
+}
+
+/** Um pedido só, sem conferir o endereço. Fora daqui, use criarBuscador. */
+export function pedir(url: URL, headers: Record<string, string>, limite: number, signal: AbortSignal): Promise<RespostaRede> {
   return new Promise((resolver, falhar) => {
     const recusar = (e: unknown) => {
       if (e instanceof ErroDeRede) return falhar(e);
@@ -112,7 +119,8 @@ function pedir(url: URL, headers: Record<string, string>, limite: number, signal
     const pedido = modulo.request(url, { headers, signal, lookup: procurar, agent: agentes[url.protocol as 'http:' | 'https:'] }, (res) => {
       const cabecalhos: Record<string, string> = {};
       for (const [k, v] of Object.entries(res.headers)) if (v !== undefined) cabecalhos[k] = Array.isArray(v) ? v.join(', ') : v;
-      const tipo = cabecalhos['content-encoding']?.trim().toLowerCase();
+      // "Nada mudou" vem sem corpo, mas há servidor que ainda o anuncia compactado. Abrir o vazio daria erro.
+      const tipo = res.statusCode === 304 || res.statusCode === 204 ? undefined : cabecalhos['content-encoding']?.trim().toLowerCase();
       const abrir = tipo === 'gzip' ? zlib.createGunzip() : tipo === 'br' ? zlib.createBrotliDecompress() : tipo === 'deflate' ? zlib.createInflate() : null;
       const corpo = abrir ? res.pipe(abrir) : res;
       const blocos: Buffer[] = [];

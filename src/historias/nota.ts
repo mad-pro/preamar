@@ -15,7 +15,7 @@ export interface DadosDaNota {
 
 // Caso de cliente e parceria comercial saem nos mesmos canais dos anúncios de verdade, mas raramente mudam algo para quem lê.
 const PUBLICIDADE =
-  /^how .{2,60}\b(?:uses?|using|brings?|built|builds|building|turns?|scales?|helps?|saves?|cuts?|creates?|is|are|made|makes|transform\w*|improv\w+|automat\w+|puts?|runs?|gets?)\b|\b\d+(?:\.\d+)?x (?:as )?fast\w*\b.{0,40}\bwith\b|\bworks with (?:claude|chatgpt|openai)|\bexpands? partnership|\bcustomer stor|\bwebinar\b|\b(?:meet|hear) .{2,40}\bat\b|\bmaking ai\b|\bpowered by\b.{0,30}\bbedrock\b|\bnow available (?:in|on) (?:the )?aws\b|[’']s .{3,40} on (?:why|how|what|the)\b/i;
+  /^how .{2,60}\b(?:uses?|using|brings?|built|builds?|building|turns?|scales?|helps?|saves?|cuts?|creates?|is|are|made|makes|transform\w*|improv\w+|automat\w+|puts?|runs?|gets?)\b|\b\d+(?:\.\d+)?x (?:as )?fast\w*\b.{0,40}\bwith\b|\bworks with (?:claude|chatgpt|openai)|^at .{2,40}, an? .{3,60}\b(?:turns?|builds?|uses?|ships?)\b|\b(?:builds?|built|completes?|turns?|keeps?|secures?|automates?|scales?|cuts?|ships?)\b.{3,70}\bwith\b.{0,30}\b(?:codex|chatgpt|claude|gemini|copilot)\b|\bexpands? partnership|\bcustomer stor|\bwebinar\b|\b(?:meet|hear) .{2,40}\bat\b|\bmaking ai\b|\bpowered by\b.{0,30}\bbedrock\b|\bnow available (?:in|on) (?:the )?aws\b|[’']s .{3,40} on (?:why|how|what|the)\b/i;
 const MENOR = /\byear in review\b|\brecap\b|\bretrospectiva\b|^(?:entenda|veja|confira|saiba|como|o que e|5|7|10)\b|\bdicas\b|\bprompts? para\b/i;
 
 /** Nota de importância. Serve para ordenar a edição, e não aparece para o leitor. */

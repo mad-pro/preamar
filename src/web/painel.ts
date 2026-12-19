@@ -3,9 +3,11 @@ import { html, raw } from 'hono/html';
 import type { Fonte } from '../coleta/coletor.ts';
 import { mudarPlano, saldoDe } from '../contas/assinaturas.ts';
 import { ehPlano, planos } from '../contas/planos.ts';
-import { campoEmail, criarConvite, type Usuario } from '../contas/usuarios.ts';
+import { ferramentasDeQuemAdministra } from '../ajuda.ts';
+import { Aviso, campoEmail, criarConvite, type Usuario } from '../contas/usuarios.ts';
 import { proximaVez, ultimaEdicao } from '../edicoes/publicar.ts';
 import { marca } from '../marca.ts';
+import { alertasDe, ehNivel, guardarRepositorio, listarRepositorios, niveis, removerRepositorio } from '../repositorios/repositorios.ts';
 import { dataHora, dataPorExtenso, DIA, haQuanto, horaTexto } from '../tempo.ts';
 import { plural } from '../texto.ts';
 import { campo, depois, formulario, soDono, type Amb, type C, type Sistema } from './base.ts';
@@ -17,7 +19,7 @@ export function rotasDoPainel(s: Sistema) {
   r.use('/painel', soDono);
   r.use('/painel/*', soDono);
 
-  const abas = [['', 'Situação'], ['/fontes', 'Fontes'], ['/pessoas', 'Pessoas'], ['/mensagens', 'Mensagens'], ['/lacunas', 'Lacunas'], ['/emails', 'E-mails']] as const;
+  const abas = [['', 'Situação'], ['/fontes', 'Fontes'], ['/pessoas', 'Pessoas'], ['/mensagens', 'Mensagens'], ['/repositorios', 'Repositórios'], ['/lacunas', 'Lacunas'], ['/emails', 'E-mails']] as const;
   const tela = (c: C, aba: string, titulo: string, corpo: Html, status: 200 | 422 = 200) => {
     const abertas = db.um<{ n: number }>('select count(*) n from mensagens where respondida_em is null')!.n;
     return pagina(c, { titulo: `Painel: ${titulo}`, status, corpo: html`<header class="cabeca"><h1>Painel</h1></header><nav class="abas-do-painel" aria-label="Painel">${abas.map(([h, n]) => html`<a href="/painel${h}"${aba === h ? raw(' aria-current="page"') : ''}>${n}${h === '/mensagens' && abertas ? html` <span class="marca">${abertas}</span>` : ''}</a>`)}</nav>${corpo}` });
@@ -114,6 +116,32 @@ export function rotasDoPainel(s: Sistema) {
     void s.correio({ para: m.email, assunto: `Re: ${m.assunto}`, texto: `Oi, ${m.nome}.\n\n${resposta}\n\n${s.config.urlBase.origin}/suporte` });
     return depois(c, '/painel/mensagens', 'respondida');
   });
+
+  const telaDeRepositorios = (c: C, erro?: Aviso, v: Record<string, unknown> = {}) => {
+    const agora = s.agora();
+    const rs = listarRepositorios(db);
+    const e = (nome: string) => (erro?.campo === nome ? erro.message : undefined);
+    return tela(c, '/repositorios', 'Repositórios', html`<p class="numeros">O que aparece em <a href="/repositorios">Repositórios</a>. Pelo seu assistente: ${ferramentasDeQuemAdministra.map((f, n) => html`${n ? ' e ' : ''}<code>${f.nome}</code>`)}. Essas ferramentas só existem para quem administra.</p>
+      ${rs.length ? html`<ul class="itens">${rs.map((x) => html`<li><div><a href="https://github.com/${x.nome}" rel="noopener nofollow" target="_blank"><strong>${x.nome}</strong></a><span class="marca">${niveis[x.nivel].nome}</span><p>${x.por_que}</p><small>${x.conferido_em ? `Conferido ${haQuanto(x.conferido_em, agora)}.` : 'Esperando os dados do GitHub.'} ${alertasDe(x, agora).join(' ')}</small></div><form method="post" action="/painel/repositorios/remover" class="acoes"><input type="hidden" name="endereco" value="${x.nome}" /><button class="botao claro pequeno perigo" data-confirma="Tirar ${x.nome} da lista?">Tirar<span class="so-leitor">: ${x.nome}</span></button></form></li>`)}</ul>` : ''}
+      <section class="novo"><h2>Adicionar</h2><form method="post" action="/painel/repositorios" class="formulario">
+        ${campoDe({ nome: 'endereco', rotulo: 'Endereço no GitHub', valor: campo(v, 'endereco'), exemplo: 'https://github.com/dono/projeto', max: 300, erro: e('endereco') })}
+        ${campoDe({ nome: 'por_que', rotulo: 'Por que merece atenção', valor: campo(v, 'por_que'), linhas: 3, max: 600, dica: 'Uma ou duas frases: o que ele resolve e para quem vale.', erro: e('por_que') })}
+        <fieldset class="escolhas"><legend>Nível</legend>${Object.entries(niveis).map(([k, n]) => html`<label><input type="radio" name="nivel" value="${k}"${raw((campo(v, 'nivel') || 'conhecer') === k ? ' checked' : '')} /><span><strong>${n.nome}</strong> ${n.explica}</span></label>`)}</fieldset>
+        <button class="botao">Adicionar repositório</button></form></section>`, erro ? 422 : 200);
+  };
+  r.get('/painel/repositorios', (c) => telaDeRepositorios(c));
+  r.post('/painel/repositorios', async (c) => {
+    const f = await formulario(c);
+    const nivel = campo(f, 'nivel');
+    try {
+      await guardarRepositorio(s, { endereco: campo(f, 'endereco'), porQue: campo(f, 'por_que'), nivel: ehNivel(nivel) ? nivel : 'conhecer', usuarioId: c.get('usuario')!.id });
+    } catch (e) {
+      if (e instanceof Aviso) return telaDeRepositorios(c, e, f);
+      throw e;
+    }
+    return depois(c, '/painel/repositorios', 'repositorio');
+  });
+  r.post('/painel/repositorios/remover', async (c) => (removerRepositorio(db, campo(await formulario(c), 'endereco')) ? depois(c, '/painel/repositorios', 'repositorio-fora') : c.notFound()));
 
   r.get('/painel/lacunas', (c) => {
     const agora = s.agora();

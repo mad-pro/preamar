@@ -18,6 +18,7 @@ const buscar: Buscador = async (url) => {
   const ok = (texto: string) => ({ status: 200, url, cabecalhos: {}, texto });
   if (url === 'https://blogdoramo.com.br' || url === 'https://blogdoramo.com.br/') return ok('<html><head><link rel="alternate" type="application/rss+xml" href="/feed"></head></html>');
   if (url === 'https://blogdoramo.com.br/feed') return ok(feed);
+  if (url === 'https://api.github.com/repos/exemplo/olho-vivo') return ok(JSON.stringify({ full_name: 'exemplo/olho-vivo', description: 'Object detection for common cameras', language: 'Python', license: null, stargazers_count: 1234, topics: ['vision'], pushed_at: em(-30).toISOString(), archived: false }));
   return { status: 404, url, cabecalhos: {}, texto: '' };
 };
 const s = await subir({ CADASTRO: 'convite' }, { buscar, agora: () => AGORA });
@@ -113,7 +114,7 @@ await passo('primeira conta administra o sistema', async () => {
   assert.ok(!pc.url().includes('ok='));
   await conferir(pc, 'hoje');
 });
-for (const [c, n] of [['/agora', 'agora'], ['/edicoes', 'edicoes'], ['/edicoes/2026-12-18/noite', 'edicao-antiga'], ['/assuntos', 'assuntos'], ['/assuntos/gemini', 'assunto'], [`/historias/${ids[0]}`, 'historia'], ['/vigias', 'vigias'], ['/fontes', 'fontes'], ['/conexoes', 'conexoes'], ['/conta', 'conta'], ['/suporte', 'suporte'], ['/planos', 'planos'], ['/ajuda', 'ajuda'], ['/ajuda/ferramentas', 'ajuda-ferramentas'], ['/ajuda/claude', 'ajuda-claude'], ['/termos', 'termos'], ['/privacidade', 'privacidade'], ['/reembolso', 'reembolso'], ['/painel', 'painel'], ['/painel/fontes', 'painel-fontes'], ['/painel/pessoas', 'painel-pessoas'], ['/painel/mensagens', 'painel-mensagens'], ['/painel/lacunas', 'painel-lacunas'], ['/painel/emails', 'painel-emails']] as const) await ver(c, n);
+for (const [c, n] of [['/agora', 'agora'], ['/edicoes', 'edicoes'], ['/edicoes/2026-12-18/noite', 'edicao-antiga'], ['/assuntos', 'assuntos'], ['/assuntos/gemini', 'assunto'], [`/historias/${ids[0]}`, 'historia'], ['/para-mim', 'para-mim-vazio'], ['/para-mim/prompt', 'prompt-vazio'], ['/salvas', 'salvas-vazias'], ['/repositorios', 'repositorios-vazio'], ['/vigias', 'vigias'], ['/fontes', 'fontes'], ['/conexoes', 'conexoes'], ['/conta', 'conta'], ['/suporte', 'suporte'], ['/planos', 'planos'], ['/ajuda', 'ajuda'], ['/ajuda/ferramentas', 'ajuda-ferramentas'], ['/ajuda/claude', 'ajuda-claude'], ['/termos', 'termos'], ['/privacidade', 'privacidade'], ['/reembolso', 'reembolso'], ['/painel', 'painel'], ['/painel/fontes', 'painel-fontes'], ['/painel/pessoas', 'painel-pessoas'], ['/painel/mensagens', 'painel-mensagens'], ['/painel/repositorios', 'painel-repositorios'], ['/painel/lacunas', 'painel-lacunas'], ['/painel/emails', 'painel-emails']] as const) await ver(c, n);
 
 await passo('pesquisa: encontra, mostra o saldo e não cobra de novo', async () => {
   await pc.goto('/pesquisa');
@@ -177,11 +178,73 @@ await passo('chave aparece uma vez e some ao desligar', async () => {
 });
 await passo('interesses marcam a edição', async () => {
   await pc.goto('/conta');
-  await pc.getByLabel(/Temas, ferramentas/).fill('Claude, , Claude');
-  await pc.getByRole('button', { name: 'Salvar interesses' }).click();
-  await pc.getByText('Interesses salvos').waitFor();
+  await pc.getByLabel('O que interessa').fill('Claude, , Claude');
+  await pc.getByRole('button', { name: 'Salvar filtro' }).click();
+  await pc.getByText('Filtro salvo').waitFor();
   await pc.goto('/hoje');
   await pc.locator('article', { hasText: 'Claude ganha modo de leitura' }).getByText('toca nos seus interesses').waitFor();
+});
+
+await passo('para mim: mostra o que interessa, esconde o ruído e diz o motivo', async () => {
+  await pc.goto('/para-mim');
+  await pc.getByRole('link', { name: 'Claude ganha modo de leitura em voz alta' }).waitFor();
+  assert.equal(await pc.getByRole('link', { name: 'Mistral abre escritório em Lisboa' }).count(), 0);
+  await pc.getByLabel('O que interessa').fill('*Gemini, Claude, Mistral');
+  await pc.getByLabel('O que é ruído').fill('escritório, notas fiscais');
+  await pc.getByRole('button', { name: 'Salvar filtro' }).click();
+  await pc.getByText('Filtro salvo').waitFor();
+  assert.match((await pc.locator('.historia h2').first().textContent())!, /Gemini/, 'prioridade vem primeiro e o ruído não esconde');
+  await pc.getByText('1 notícia escondida por ser ruído').click();
+  await pc.getByText('por causa de "escritório"').waitFor();
+  await conferir(pc, 'para-mim');
+});
+await passo('prompt pronto leva as notícias, e copia', async () => {
+  await pc.getByRole('link', { name: 'Gerar prompt' }).click();
+  const prompt = await pc.getByLabel('Prompt pronto').inputValue();
+  assert.match(prompt, /Prioridade: Gemini\. Também interessa: Claude, Mistral\./);
+  assert.match(prompt, /<noticias>[\s\S]*Gemini aprende a ler notas fiscais[\s\S]*<\/noticias>$/);
+  assert.ok(!prompt.includes('Lisboa'));
+  await conferir(pc, 'prompt');
+  await pc.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await pc.getByRole('button', { name: 'Copiar prompt' }).click();
+  await pc.getByRole('button', { name: 'Copiado' }).waitFor();
+  assert.equal(await pc.evaluate(() => navigator.clipboard.readText()), prompt);
+  await pc.getByLabel('O que vale testar').check();
+  await pc.getByRole('button', { name: 'Montar de novo' }).click();
+  await pc.waitForURL('**para=testar**');
+  assert.match(await pc.getByLabel('Prompt pronto').inputValue(), /Escolha até três novidades/);
+});
+await passo('salvar sem recarregar, ler depois e marcar como lida', async () => {
+  await pc.goto('/hoje');
+  const cartao = pc.locator('article', { hasText: 'Claude ganha modo de leitura' });
+  await cartao.getByRole('button', { name: /^Salvar/ }).click();
+  await cartao.getByRole('button', { name: /^Salva ?:/ }).waitFor();
+  assert.ok(pc.url().endsWith('/hoje'));
+  await pc.goto('/salvas');
+  await pc.getByRole('link', { name: 'Para ler (1)' }).waitFor();
+  await conferir(pc, 'salvas');
+  await pc.getByRole('button', { name: /^Já li/ }).click();
+  await pc.getByText('Marcada como lida').waitFor();
+  await pc.getByRole('link', { name: 'Lidas (1)' }).click();
+  await pc.getByRole('link', { name: 'Claude ganha modo de leitura em voz alta' }).waitFor();
+});
+await passo('repositório: endereço errado explica, certo entra com os dados', async () => {
+  await pc.goto('/painel/repositorios');
+  await pc.getByLabel('Endereço no GitHub').fill('https://gitlab.com/a/b');
+  await pc.getByLabel('Por que merece atenção').fill('Reconhece objetos em câmera comum, sem mandar vídeo para fora.');
+  await pc.getByRole('button', { name: 'Adicionar repositório' }).click();
+  await pc.getByText('Use o endereço do GitHub').waitFor();
+  assert.match(await pc.getByLabel('Por que merece atenção').inputValue(), /câmera comum/);
+  await pc.getByLabel('Endereço no GitHub').fill('https://github.com/exemplo/olho-vivo');
+  await pc.getByLabel(/Olhar a fundo/).check();
+  await pc.getByRole('button', { name: 'Adicionar repositório' }).click();
+  await pc.getByText('Repositório na lista').waitFor();
+  await conferir(pc, 'painel-repositorios');
+  await pc.goto('/repositorios');
+  await pc.getByRole('heading', { name: 'Olhar a fundo' }).waitFor();
+  await pc.getByText('1.234 estrelas').waitFor();
+  await pc.getByText('Sem licença: dá para ler').waitFor();
+  await conferir(pc, 'repositorios');
 });
 
 let convite = '';
@@ -213,7 +276,7 @@ await passo('pessoa convidada: plano grátis, troca em teste e cancelamento', as
   await cel.getByRole('button', { name: 'Cancelar assinatura' }).click();
   await cel.getByText('A conta passa', { exact: false }).or(cel.getByText('a conta passa', { exact: false })).first().waitFor();
 });
-for (const [c, n] of [['/hoje', 'cel-hoje'], ['/agora', 'cel-agora'], [`/historias/${ids[1]}`, 'cel-historia'], ['/pesquisa', 'cel-pesquisa'], ['/assuntos', 'cel-assuntos'], ['/fontes', 'cel-fontes'], ['/conexoes', 'cel-conexoes'], ['/conta', 'cel-conta'], ['/edicoes', 'cel-edicoes'], ['/planos', 'cel-planos'], ['/ajuda/consultas', 'cel-ajuda']] as const) await ver(c, n, cel, true);
+for (const [c, n] of [['/hoje', 'cel-hoje'], ['/agora', 'cel-agora'], [`/historias/${ids[1]}`, 'cel-historia'], ['/para-mim', 'cel-para-mim'], ['/para-mim/prompt', 'cel-prompt'], ['/salvas', 'cel-salvas'], ['/repositorios', 'cel-repositorios'], ['/pesquisa', 'cel-pesquisa'], ['/assuntos', 'cel-assuntos'], ['/fontes', 'cel-fontes'], ['/conexoes', 'cel-conexoes'], ['/conta', 'cel-conta'], ['/edicoes', 'cel-edicoes'], ['/planos', 'cel-planos'], ['/ajuda/consultas', 'cel-ajuda']] as const) await ver(c, n, cel, true);
 await passo('menu abre, fecha com Esc e sai', async () => {
   await cel.goto('/hoje');
   await cel.locator('.menu summary').click();
@@ -267,6 +330,9 @@ await passo('funciona sem JavaScript', async () => {
   await semJs.getByLabel('Senha').fill(SENHA);
   await semJs.getByRole('button', { name: 'Entrar' }).click();
   await semJs.getByRole('heading', { name: 'Edição da noite' }).waitFor();
+  await semJs.locator('article', { hasText: 'Mistral abre escritório' }).getByRole('button', { name: /^Salvar/ }).click();
+  await semJs.getByText('Notícia salva para ler depois').waitFor();
+  assert.ok(new URL(semJs.url()).pathname === '/hoje', 'volta para a mesma página');
 });
 await passo('teclado: pular para o conteúdo e foco visível', async () => {
   await pc.goto('/hoje');

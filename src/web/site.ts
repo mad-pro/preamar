@@ -103,6 +103,7 @@ export function rotasDoSite(s: Sistema) {
           <details><summary>Os resumos são escritos por quem?</summary><p>Por inteligência artificial, a partir do que as fontes publicaram. Podem ter erro, por isso o link do original está sempre junto. Quando o resumo ainda não existe, você vê o começo do texto da fonte.</p></details>
           <details><summary>Preciso ser da área de tecnologia?</summary><p>Não. Se você conversa com um assistente, dá conta. Peça para ele explicar com exemplos do seu trabalho.</p></details>
           <details><summary>E se eu perguntar algo que não está no acervo?</summary><p>O ${marca.nome} diz que não encontrou e não gasta consulta. Ele não preenche com palpite.</p></details>
+          <details><summary>Preciso ler tudo?</summary><p>Não. Você diz o que interessa e o que é ruído, e a aba Para mim mostra só o que passa. Dali sai também um prompt pronto, para o assistente ler no seu lugar.</p></details>
           <details><summary>Posso acompanhar o meu ramo?</summary><p>Pode. Nos planos pagos você soma fontes suas, que só você vê, e cria vigias que separam o que cita um tema.</p></details>
         </div></section>`,
     });
@@ -188,7 +189,7 @@ O resumo: guardamos o mínimo para o serviço funcionar, não vendemos dados e v
 | Sessões abertas e tipo de navegador | Manter você conectado e encerrar acessos | 30 dias sem uso |
 | Texto das suas pesquisas | Responder e melhorar a busca | 30 dias |
 | Registro de que houve uma consulta | Contar o saldo | Enquanto a conta existir |
-| Interesses, fontes e vigias | Montar o que é seu | Até você apagar |
+| Interesses, ruído, notícias salvas, fontes e vigias | Montar o que é seu | Até você apagar |
 | Conexões de assistentes | Liberar e cortar o acesso | Até você desligar ou apagar a conta |
 | Mensagens ao suporte | Responder | Enquanto a conta existir |
 

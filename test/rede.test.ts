@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
-import { conferirEndereco, criarBuscador, ErroDeRede, ipPublico } from '../src/rede.ts';
+import { gzipSync } from 'node:zlib';
+import { apresentar, conferirEndereco, criarBuscador, ErroDeRede, ipPublico, pedir } from '../src/rede.ts';
 
 test('endereço público passa e rede interna não', () => {
   for (const ip of ['8.8.8.8', '1.1.1.1', '172.15.0.1', '172.32.0.1', '2606:4700:4700::1111', '2a00:1450:4001:80b::200e']) assert.equal(ipPublico(ip), true, ip);
@@ -16,6 +19,31 @@ test('formato do endereço é conferido antes de conectar', () => {
     'ftp://exemplo.com', 'file:///etc/passwd', 'javascript:alert(1)', 'nada', 'http://localhost/feed', 'http://localhost:4070', 'https://exemplo.com:22', 'https://u:s@exemplo.com',
     'http://127.0.0.1/', 'http://2130706433/', 'http://0x7f.1/', 'http://017700000001/', 'http://[::1]/', 'http://[::ffff:10.0.0.1]/', 'http://169.254.169.254/latest/meta-data', 'http://banco.internal/', 'http://servidor/',
   ]) assert.throws(() => conferirEndereco(ruim), ErroDeRede, ruim);
+});
+
+test('resposta sem corpo anunciada como compactada não vira erro', async () => {
+  const srv = createServer((req, res) => {
+    res.setHeader('content-encoding', 'gzip');
+    if (req.url === '/nada') res.writeHead(304).end();
+    else res.end(gzipSync('texto inteiro'));
+  });
+  await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', ok));
+  try {
+    const ir = (caminho: string) => pedir(new URL(`http://127.0.0.1:${(srv.address() as AddressInfo).port}${caminho}`), {}, 1000, AbortSignal.timeout(4000));
+    assert.deepEqual([(await ir('/nada')).status, (await ir('/nada')).texto, (await ir('/algo')).texto], [304, '', 'texto inteiro']);
+  } finally {
+    srv.close();
+    srv.closeAllConnections();
+  }
+});
+
+test('só o "não existe" ganha uma segunda apresentação', async () => {
+  for (const [status, vezes] of [[404, 2], [403, 1], [200, 1]] as const) {
+    const agentes: string[] = [];
+    await apresentar('leitor/1.0', async (a) => (agentes.push(a), { status, url: '', cabecalhos: {}, texto: '' }));
+    assert.equal(agentes.length, vezes, String(status));
+    assert.ok(agentes.every((a) => a.includes('leitor/1.0')), 'continua dizendo quem é');
+  }
 });
 
 test('nome público que aponta para dentro é barrado na conexão', async () => {

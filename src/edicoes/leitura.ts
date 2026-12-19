@@ -1,6 +1,5 @@
 import type { Banco } from '../banco/conexao.ts';
 import { assuntosDe } from '../historias/assuntos.ts';
-import { filtroDosTermos } from '../historias/vigias.ts';
 import { DIA, HORA, dataLocal, dataPorExtenso, dataValida, somarDias } from '../tempo.ts';
 import { normalizar } from '../texto.ts';
 import { itensDe, nomesDePeriodo, peso, ultimaEdicao, type Edicao, type Historia, type ItemDeEdicao, type Periodo } from './publicar.ts';
@@ -47,14 +46,6 @@ export function agoraDe(db: Banco, usuarioId: number, agora: Date, { desde, limi
 /** Das fontes que a própria pessoa cadastrou, no período da edição. */
 export const minhasNovidades = (db: Banco, usuarioId: number, e: Edicao) =>
   db.todos<Historia>('select * from historias where usuario_id = ? and ultima_em > ? and primeira_em <= ? order by ultima_em desc limit 12', usuarioId, e.inicio, e.fim);
-
-export function tocaNosInteresses(db: Banco, interesses: string, ids: number[]): Set<number> {
-  const filtro = filtroDosTermos(interesses);
-  if (!filtro || !ids.length) return new Set();
-  return new Set(
-    db.todos<{ id: number }>('select rowid id from busca where busca match ? and rowid in (select value from json_each(?))', `{titulo sintese assuntos} : (${filtro})`, JSON.stringify(ids)).map((x) => x.id),
-  );
-}
 
 export interface AssuntoNoAcervo {
   id: number;

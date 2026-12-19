@@ -10,11 +10,12 @@ export interface Usuario {
   nome: string;
   papel: 'dono' | 'membro';
   interesses: string;
+  ruido: string;
   criado_em: string;
   ultimas_lidas_em: string | null;
   conexao_conferida_em: string | null;
 }
-const CAMPOS = 'u.id, u.email, u.nome, u.papel, u.interesses, u.criado_em, u.ultimas_lidas_em, u.conexao_conferida_em';
+const CAMPOS = 'u.id, u.email, u.nome, u.papel, u.interesses, u.ruido, u.criado_em, u.ultimas_lidas_em, u.conexao_conferida_em';
 
 /** Erro que a pessoa pode resolver. O texto vai para a tela. */
 export class Aviso extends Error {
@@ -155,7 +156,7 @@ export async function senhaConfere(db: Banco, usuarioId: number, senha: unknown)
   return conferirSenha(typeof senha === 'string' ? senha.slice(0, 200) : '', u?.senha_hash);
 }
 
-/** Apaga a conta e tudo que é dela: sessões, consultas, fontes, vigias, conexões e mensagens. */
+/** Apaga a conta e tudo que é dela: sessões, consultas, salvas, fontes, vigias, conexões e mensagens. */
 export function excluirConta(db: Banco, usuarioId: number) {
   db.transacao(() => {
     const u = usuarioPorId(db, usuarioId);
@@ -175,6 +176,7 @@ export function exportarConta(db: Banco, usuarioId: number) {
     conta: usuarioPorId(db, usuarioId),
     assinatura: t('select plano, ciclo_inicio, ciclo_fim, cancela_no_fim, provedor from assinaturas where usuario_id = ?')[0] ?? null,
     consultas: t('select codigo, canal, pergunta, de, ate, cobertura, creditos, criada_em from consultas where usuario_id = ? order by id'),
+    salvas: t('select coalesce(h.sintese_titulo, h.titulo) titulo, s.criada_em, s.lida_em from salvas s join historias h on h.id = s.historia_id where s.usuario_id = ? order by s.criada_em'),
     fontes: t('select nome, url, ativa, criada_em from fontes where usuario_id = ? order by id'),
     vigias: t('select nome, termos, ativa, criada_em from vigias where usuario_id = ? order by id'),
     conexoes: t('select tipo, nome, criada_em, usada_em, revogada_em from concessoes where usuario_id = ? order by id'),

@@ -61,6 +61,13 @@ export const catalogo: readonly FonteDeCatalogo[] = [
   lancamento('huggingface/transformers', 'Transformers', 2),
   lancamento('langchain-ai/langchain', 'LangChain', 1),
   lancamento('n8n-io/n8n', 'n8n', 1),
+  // Visão computacional: reconhecer rosto, objeto e movimento em imagem e vídeo.
+  f('roboflow', 'Roboflow', 'https://blog.roboflow.com/rss/', 'https://blog.roboflow.com/', 'oficial', 1, { categoria: 'ferramentas' }),
+  f('opencv', 'OpenCV', 'https://opencv.org/feed/', 'https://opencv.org/', 'oficial', 2, { categoria: 'ferramentas' }),
+  lancamento('roboflow/rf-detr', 'RF-DETR', 1),
+  lancamento('roboflow/supervision', 'Supervision', 1),
+  lancamento('blakeblackshear/frigate', 'Frigate', 1),
+  lancamento('serengil/deepface', 'DeepFace', 1),
   // Sem feed próprio: o Alan Turing Institute monta um a partir da página oficial, e os links vão direto para ela.
   f('anthropic', 'Anthropic', `${TURING}/anthropic-news.xml`, 'https://www.anthropic.com/news', 'oficial', 5),
   f('cohere', 'Cohere', `${TURING}/cohere-blog.xml`, 'https://cohere.com/blog', 'oficial', 3),
@@ -111,6 +118,7 @@ export const catalogo: readonly FonteDeCatalogo[] = [
   f('mobile-time', 'Mobile Time', 'https://www.mobiletime.com.br/feed/', 'https://www.mobiletime.com.br/', 'imprensa', 2, { idioma: 'pt', soIa: true }),
   f('canaltech', 'Canaltech', 'https://canaltech.com.br/rss/', 'https://canaltech.com.br/', 'imprensa', 2, { idioma: 'pt', soIa: true }),
   f('olhar-digital', 'Olhar Digital', 'https://olhardigital.com.br/feed/', 'https://olhardigital.com.br/', 'imprensa', 2, { idioma: 'pt', soIa: true }),
+  f('biometric-update', 'Biometric Update', 'https://www.biometricupdate.com/feed', 'https://www.biometricupdate.com/', 'imprensa', 1, { soIa: true }),
   // Quem comenta
   f('hacker-news', 'Hacker News', 'https://hn.algolia.com/api/v1/search_by_date?query=AI&tags=story&numericFilters=points%3E80&hitsPerPage=40', 'https://news.ycombinator.com/', 'comunidade', 2, { tipo: 'hn' }),
   f('simon-willison', 'Simon Willison', 'https://simonwillison.net/atom/everything/', 'https://simonwillison.net/', 'comunidade', 3, { soIa: true, categoria: 'analise' }),
@@ -122,6 +130,8 @@ export const catalogo: readonly FonteDeCatalogo[] = [
   f('google-noticias', 'Google Notícias', 'https://news.google.com/rss/search?q=intelig%C3%AAncia+artificial&hl=pt-BR&gl=BR&ceid=BR:pt-419', 'https://news.google.com/search?q=intelig%C3%AAncia+artificial&hl=pt-BR&gl=BR&ceid=BR:pt-419', 'comunidade', 1, { tipo: 'agregado', idioma: 'pt', cadaHoras: 1 }),
   f('aihub', 'AIhub', 'https://aihub.org/feed?cat=-473', 'https://aihub.org/', 'comunidade', 2, { categoria: 'pesquisa' }),
   f('techtalks', 'TechTalks', 'https://bdtechtalks.com/feed/', 'https://bdtechtalks.com/', 'comunidade', 2, { categoria: 'analise' }),
+  f('learnopencv', 'LearnOpenCV', 'https://learnopencv.com/feed/', 'https://learnopencv.com/', 'comunidade', 2, { categoria: 'analise' }),
+  f('pyimagesearch', 'PyImageSearch', 'https://pyimagesearch.com/feed/', 'https://pyimagesearch.com/', 'comunidade', 2, { categoria: 'analise' }),
   f('kdnuggets', 'KDnuggets', 'https://www.kdnuggets.com/feed', 'https://www.kdnuggets.com/', 'comunidade', 1, { soIa: true, categoria: 'analise' }),
   f('towards-ds', 'Towards Data Science', 'https://towardsdatascience.com/feed', 'https://towardsdatascience.com/', 'comunidade', 1, { soIa: true, categoria: 'analise' }),
   f('raschka', 'Ahead of AI', 'https://magazine.sebastianraschka.com/feed', 'https://magazine.sebastianraschka.com/', 'comunidade', 3, resumoSemanal),

@@ -11,6 +11,8 @@ export interface PaginaDeAjuda {
   corpo: string;
 }
 
+export const PEDIDO_DO_FILTRO = `Olhe os meus projetos e o que você sabe do meu trabalho e monte duas listas curtas. Uma com temas, ferramentas e empresas que me interessam. Outra com assuntos que para mim são ruído. Use nomes exatos, inclua a forma em inglês quando for diferente e não inclua nome de cliente. Me mostre e, se eu aprovar, salve com guardar_interesses do ${marca.nome}.`;
+
 export interface FerramentaDescrita {
   nome: string;
   faz: string;
@@ -23,11 +25,21 @@ export const ferramentas: readonly FerramentaDescrita[] = [
   { nome: 'pesquisar_assunto', faz: 'Procura no acervo por tema, empresa, produto ou pessoa, com período.', custo: '1 consulta quando encontra' },
   { nome: 'linha_do_tempo', faz: 'Mostra o histórico de um assunto em ordem de data.', custo: 'Não gasta' },
   { nome: 'meus_vigias', faz: 'Traz o que seus vigias acharam e você ainda não viu.', custo: 'Não gasta' },
-  { nome: 'guardar_interesses', faz: 'Salva na sua conta os temas que interessam, para destacar nas edições.', custo: 'Não gasta' },
+  { nome: 'para_mim', faz: 'Traz só o que toca nos seus interesses, sem o que você marcou como ruído.', custo: 'Não gasta' },
+  { nome: 'guardar_interesses', faz: 'Salva na sua conta o que interessa e o que é ruído, para filtrar e destacar.', custo: 'Não gasta' },
+  { nome: 'salvar_noticia', faz: 'Guarda uma notícia para ler depois, marca como lida ou tira da lista.', custo: 'Não gasta' },
+  { nome: 'minhas_salvas', faz: 'Mostra as notícias que você salvou.', custo: 'Não gasta' },
+  { nome: 'repositorios', faz: 'Lista os repositórios de IA de código aberto escolhidos pela equipe, com o motivo de cada um.', custo: 'Não gasta' },
   { nome: 'conferir_conexao', faz: 'Confirma que a ligação funciona e registra o horário no portal.', custo: 'Não gasta' },
   { nome: 'falar_com_a_equipe', faz: 'Manda uma mensagem sua, depois que você aprovar o texto.', custo: 'Não gasta' },
   { nome: 'cancelar_assinatura', faz: 'Devolve o link para você confirmar o cancelamento no portal.', custo: 'Não gasta' },
   { nome: 'ajuda', faz: 'Explica um assunto desta ajuda.', custo: 'Não gasta' },
+];
+
+/** Só aparecem para quem administra, no painel e no assistente dessa pessoa. */
+export const ferramentasDeQuemAdministra: readonly FerramentaDescrita[] = [
+  { nome: 'adicionar_repositorio', faz: 'Põe um repositório do GitHub na lista, com o motivo, ou troca o texto de um que já está lá.', custo: 'Não gasta' },
+  { nome: 'remover_repositorio', faz: 'Tira um repositório da lista.', custo: 'Não gasta' },
 ];
 
 export function paginasDeAjuda(base: URL): PaginaDeAjuda[] {
@@ -61,9 +73,9 @@ ${mcp}
 ## 4. Conte o que interessa a você
 Cole este pedido no assistente, uma vez só:
 
-> Monte uma lista curta dos temas, ferramentas e empresas que aparecem nos meus projetos. Não inclua nome de cliente. Me mostre a lista e, se eu aprovar, use guardar_interesses do ${p} para salvar.
+> ${PEDIDO_DO_FILTRO}
 
-Depois disso, as edições marcam o que toca na sua lista.`,
+Depois disso, a aba [Para mim](/para-mim) mostra só o que interessa, e as edições marcam o que toca na sua lista. [Como o filtro funciona](/ajuda/filtro).`,
     },
     {
       chave: 'selos',
@@ -210,6 +222,11 @@ ${ferramentas.map((f) => `| \`${f.nome}\` | ${f.faz} | ${f.custo} |`).join('\n')
 
 > Me dê a edição da manhã em cinco linhas, cada uma com o link da fonte.
 
+## Para ler menos
+> Use o ${p} e me diga só o que toca nos meus interesses. Comece pelo que eu deveria testar.
+
+> Salve no ${p} as duas notícias mais importantes para eu ler depois.
+
 ## Para conferir
 > Na edição de hoje, quais notícias têm uma fonte só? O que falta para confirmar cada uma?
 
@@ -227,6 +244,35 @@ ${ferramentas.map((f) => `| \`${f.nome}\` | ${f.faz} | ${f.custo} |`).join('\n')
 - Uma pergunta com várias partes gasta uma consulta só.
 - Diga o período. "Desde junho" e "entre 1 e 5 de dezembro" funcionam.
 - Use o nome exato do produto quando souber.`,
+    },
+    {
+      chave: 'filtro',
+      titulo: 'Ler só o que interessa',
+      resumo: 'O filtro, o prompt pronto e as notícias salvas.',
+      grupo: 'Usar',
+      corpo: `
+## O filtro
+Em [Para mim](/para-mim) você escreve duas listas: o que **interessa** e o que é **ruído**. Separe os termos por vírgula. Cada um vale como expressão exata, como \`Claude Code\` ou \`nota fiscal\`.
+
+- Entra a notícia que tem um interesse no título ou no resumo.
+- Se o nome só aparece de passagem no texto, ela entra quando cita dois interesses diferentes.
+- O ruído vence o interesse comum: se o termo está no título ou no resumo, a notícia sai.
+- Um asterisco marca prioridade, como \`*Claude Code\`. Ela vem primeiro e o ruído não esconde.
+- Das [suas fontes](/fontes) só entra o que toca na lista. O resto delas continua na edição.
+- Várias versões do mesmo programa viram uma linha só, e cada fonte ocupa no máximo três lugares.
+- Até três notícias muito grandes aparecem à parte, mesmo fora da sua lista.
+
+O fim da página mostra o que foi escondido e por qual termo. Assim dá para ver quando um termo está tirando demais.
+
+Muitos títulos chegam em inglês. Vale incluir as duas formas: \`modelos abertos, open-weight\`.
+
+## O prompt pronto
+Em [Gerar prompt](/para-mim/prompt) o ${p} monta um pedido com as notícias do seu filtro dentro. Copie e cole em qualquer assistente, mesmo sem conexão. Dá para pedir um resumo, o que muda no seu trabalho, o que vale testar ou ideias de conteúdo.
+
+Com o assistente conectado, é mais curto: peça o que interessa a você, ou use o comando **meu_resumo** se o programa mostrar os comandos do ${p}.
+
+## Salvar para ler depois
+Toda notícia tem o botão **Salvar**. Ela vai para [Salvas](/salvas) e fica lá até você marcar como lida ou tirar. No assistente, diga "salva essa para eu ler depois".`,
     },
     {
       chave: 'consultas',

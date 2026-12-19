@@ -118,6 +118,7 @@ Saúde|saude|health ?care,medical,medicina,saude,clinical,hospita\\w+
 Educação|educacao|education,educacao,students?,estudantes?,escolas?,schools?
 Robótica|robotica|robot\\w*,robos?,humanoid\\w*
 Voz e áudio|voz|voice,speech,transcri\\w+,text-to-speech,voz
+Visão computacional|visao-computacional|computer vision,visao computacional,object detection,deteccao de objetos,(?:face|facial) recognition,reconhecimento facial,biometri\\w+,video analytics,video understanding
 Vídeo e imagem|video-imagem|video generation,image generation,text-to-video,text-to-image,deepfakes?,geracao de (?:video|imagem|imagens)
 Programação|programacao|coding,developers?,desenvolvedor\\w*,programador\\w*,codigo aberto
 Trabalho|trabalho|layoffs?,demiss\\w+,jobs?,empregos?,workforce
@@ -153,7 +154,7 @@ export function assuntosDe(titulo: string, trecho = ''): Assunto[] {
 }
 
 const SIGLAS = /(?<![\p{L}\p{N}])(?:IAs?|AIs?|A\.I\.|LLMs?|AGI|RAG|MCP)(?![\p{L}\p{N}])/u;
-const EXPRESSOES = /inteligencia artificial|artificial intelligence|machine learning|aprendizado de maquina|deep learning|modelos? de linguagem|language models?|foundation models?|chatbots?|generativ[ao]s?|redes? neura(?:l|is)|neural net/;
+const EXPRESSOES = /inteligencia artificial|artificial intelligence|machine learning|aprendizado de maquina|deep learning|modelos? de linguagem|language models?|foundation models?|chatbots?|generativ[ao]s?|redes? neura(?:l|is)|neural net|(?:face|facial) recognition|reconhecimento facial|computer vision|visao computacional|object detection|deteccao de objetos/;
 
 /** Filtro para veículos que falam de tecnologia em geral. Citar IA de passagem no texto não basta. */
 export function ehSobreIa(titulo: string, trecho = ''): boolean {

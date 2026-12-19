@@ -251,6 +251,7 @@ export function unir(db: Banco, fica: number, sai: number) {
   db.transacao(() => {
     db.rodar('update publicacoes set historia_id = ? where historia_id = ?', fica, sai);
     db.rodar('insert or ignore into achados (vigia_id, historia_id, criado_em, visto_em) select vigia_id, ?, criado_em, visto_em from achados where historia_id = ?', fica, sai);
+    db.rodar('insert or ignore into salvas (usuario_id, historia_id, criada_em, lida_em) select usuario_id, ?, criada_em, lida_em from salvas where historia_id = ?', fica, sai);
     // A edição publicada guarda o texto dela, mas o link passa a abrir a história que ficou.
     db.rodar('update edicao_itens set historia_id = ? where historia_id = ?', fica, sai);
     db.rodar('delete from busca where rowid = ?', sai);

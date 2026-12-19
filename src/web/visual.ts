@@ -19,6 +19,9 @@ export const icones = {
   pesquisa: traco('<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>'),
   assuntos: traco('<path d="M5 4v16M5 6h6M5 12h12M5 18h9"/><circle cx="5" cy="6" r="1.6"/><circle cx="5" cy="12" r="1.6"/><circle cx="5" cy="18" r="1.6"/>'),
   vigias: traco('<path d="M9.5 20 11 9h2l1.500 11M8 20h8M10.500 9V6h3v3"/><path d="M8 7 3 5M16 7l5-2"/>'),
+  'para-mim': traco('<path d="M4 5h16l-6.500 7.500V19l-3 1.500v-8z"/>'),
+  salvas: traco('<path d="M7 4h10v16l-5-4-5 4z"/>'),
+  repositorios: traco('<circle cx="7" cy="5.500" r="2"/><circle cx="7" cy="18.500" r="2"/><circle cx="17" cy="8.500" r="2"/><path d="M7 7.500v9M17 10.500c0 4-10 2-10 6"/>'),
   menu: traco('<path d="M4 7h16M4 12h16M4 17h16"/>'),
   fora: traco('<path d="M9 5H5v14h14v-4M13 5h6v6M19 5l-9 9"/>'),
 };
@@ -33,7 +36,13 @@ const RECADOS: Record<string, string> = {
   saiu: 'Você saiu.',
   senha: 'Senha trocada. As outras sessões foram encerradas.',
   nome: 'Nome salvo.',
-  interesses: 'Interesses salvos. As edições vão marcar o que toca neles.',
+  interesses: 'Filtro salvo. As edições também marcam o que toca nele.',
+  salva: 'Notícia salva para ler depois.',
+  'salva-fora': 'Notícia fora das salvas.',
+  'salva-lida': 'Marcada como lida.',
+  'salva-volta': 'De volta para a lista de leitura.',
+  repositorio: 'Repositório na lista.',
+  'repositorio-fora': 'Repositório fora da lista.',
   desligada: 'Conexão desligada. O acesso dela acabou agora.',
   sessoes: 'As outras sessões foram encerradas.',
   plano: 'Plano trocado. As consultas do mês já valem.',
@@ -66,8 +75,14 @@ export interface Pagina {
 
 const abas = [
   ['hoje', '/hoje', 'Hoje'],
+  ['para-mim', '/para-mim', 'Para mim'],
   ['agora', '/agora', 'Agora'],
+  ['salvas', '/salvas', 'Salvas'],
   ['pesquisa', '/pesquisa', 'Pesquisa'],
+] as const;
+/** Cabem na barra só em tela larga. Nas outras ficam no menu. */
+const abasDaTelaLarga = [
+  ['repositorios', '/repositorios', 'Repositórios'],
   ['assuntos', '/assuntos', 'Assuntos'],
   ['vigias', '/vigias', 'Vigias'],
 ] as const;
@@ -76,6 +91,7 @@ function menuDaConta(u: Usuario, aqui: string): Html {
   return html`<details class="menu">
     <summary>${icones.menu}<span>${u.nome.split(' ')[0]}</span></summary>
     <div class="menu-lista">
+      ${abasDaTelaLarga.map(([, href, nome]) => html`<a class="so-sem-espaco" href="${href}">${nome}</a>`)}
       <a href="/edicoes">Edições anteriores</a>
       <a href="/fontes">Fontes</a>
       <a href="/conexoes">Conexões</a>
@@ -128,7 +144,7 @@ ${p.indexar ? '' : html`<meta name="robots" content="noindex" />`}
   <div class="topo-dentro">
     <a class="nome" href="${u ? '/hoje' : '/'}">${simbolo}<span>${marca.nome}</span></a>
     ${portal
-      ? html`<nav class="abas" aria-label="Principal">${abas.map(([id, href, nome]) => html`<a href="${href}"${p.ativa === id ? raw(' aria-current="page"') : ''}>${icones[id]}<span>${nome}</span></a>`)}</nav>${menuDaConta(u, aqui)}`
+      ? html`<nav class="abas" aria-label="Principal">${abas.map(([id, href, nome]) => html`<a href="${href}"${p.ativa === id ? raw(' aria-current="page"') : ''}>${icones[id]}<span>${nome}</span></a>`)}${abasDaTelaLarga.map(([id, href, nome]) => html`<a class="so-com-espaco" href="${href}"${p.ativa === id ? raw(' aria-current="page"') : ''}>${icones[id]}<span>${nome}</span></a>`)}</nav>${menuDaConta(u, aqui)}`
       : u
         ? html`<nav class="topo-site" aria-label="Principal"><a href="/hoje">Voltar ao portal</a></nav>`
         : html`<nav class="topo-site" aria-label="Principal"><a class="some-no-celular" href="/#o-que-e">O que é</a><a class="some-no-celular" href="/#nome">O nome</a><a class="some-no-celular" href="/planos">Planos</a><a href="/ajuda">Ajuda</a><a class="botao claro" href="/entrar">Entrar</a></nav>`}
@@ -193,7 +209,13 @@ export interface Cartao {
   fontes: FonteDoItem[];
   marcas?: string[];
   mostrarCategoria?: boolean;
+  /** Sem isto o cartão sai sem o botão de salvar, como na página pública. */
+  salvar?: { salva: boolean; voltar: string; lida?: boolean };
 }
+
+/** Salvar para ler depois. Funciona como formulário comum, e com JavaScript não recarrega a página. */
+export const botaoDeSalvar = (id: number, titulo: string, { salva, voltar, lida }: NonNullable<Cartao['salvar']>): Html =>
+  html`<form method="post" action="/historias/${id}/salvar" class="salvar"><input type="hidden" name="voltar" value="${voltar}" />${lida === undefined ? '' : html`<button class="botao claro pequeno" name="acao" value="${lida ? 'nao_lida' : 'lida'}">${lida ? 'Ler de novo' : 'Já li'}<span class="so-leitor">: ${titulo}</span></button>`}<button class="de-salvar" name="acao" value="${salva ? 'tirar' : 'salvar'}" data-salvar>${icones.salvas}<span>${salva ? 'Salva' : 'Salvar'}</span><span class="so-leitor">: ${titulo}</span></button></form>`;
 
 const maisFontes = 3;
 export function cartao(i: Cartao, agora: Date, nivel: 'h2' | 'h3' = 'h3'): Html {
@@ -209,11 +231,14 @@ export function cartao(i: Cartao, agora: Date, nivel: 'h2' | 'h3' = 'h3'): Html 
       <p class="linha-do-selo">${selo(i.evidencia)}${(i.marcas ?? []).map((m) => html`<span class="marca">${m}</span>`)}<time datetime="${i.quando}" title="${dataHora(i.quando, agora)}">${estimada ? 'visto ' : ''}${haQuanto(i.quando, agora)}</time>${i.mostrarCategoria ? html`<span>${categorias[i.categoria]}</span>` : ''}</p>
       ${i.resumo ? html`<p class="${i.sintese ? 'resumo' : 'resumo original'}">${i.resumo}</p>` : ''}
       ${i.importa ? html`<p class="importa"><strong>Por que importa</strong> ${i.importa}</p>` : ''}
-      <p class="de-onde">${visiveis.map((f) => html`<a href="${f.url}" rel="noopener nofollow" target="_blank">${f.nome}${icones.fora}</a>`)}${resto > 0 && i.id ? html`<a class="mais" href="/historias/${i.id}">e mais ${resto}</a>` : ''}</p>
+      <div class="fim-da-noticia"><p class="de-onde">${visiveis.map((f) => html`<a href="${f.url}" rel="noopener nofollow" target="_blank">${f.nome}${icones.fora}</a>`)}${resto > 0 && i.id ? html`<a class="mais" href="/historias/${i.id}">e mais ${resto}</a>` : ''}</p>${i.salvar && i.id ? botaoDeSalvar(i.id, i.titulo, i.salvar) : ''}</div>
     </div>
   </article>`;
 }
 
 export const vazio = (titulo: string, texto: Html | string, acao?: Html) => html`<div class="vazio"><h2>${titulo}</h2><p>${texto}</p>${acao ?? ''}</div>`;
+
+/** Um pedido para colar no assistente. */
+export const pedidoParaCopiar = (texto: string) => html`<div class="pedido"><p>${texto}</p><button type="button" class="botao claro pequeno" data-copiar="${texto}">Copiar</button></div>`;
 
 export const copiavel = (texto: string, rotulo = 'Copiar') => html`<div class="copiavel"><code>${texto}</code><button type="button" class="botao claro pequeno" data-copiar="${texto}">${rotulo}</button></div>`;

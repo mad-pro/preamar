@@ -274,4 +274,32 @@ export const migracoes: readonly string[] = [
   `,
   // Quantas fontes existiam quando o resumo foi escrito. Chegando mais, ele é refeito.
   'alter table historias add column sintese_fontes integer;',
+  `
+  alter table usuarios add column ruido text not null default '';
+  create table salvas (
+    usuario_id integer not null references usuarios(id) on delete cascade,
+    historia_id integer not null references historias(id) on delete cascade,
+    criada_em text not null,
+    lida_em text,
+    primary key (usuario_id, historia_id)
+  ) without rowid;
+  create index salvas_historia on salvas(historia_id);
+  create table repositorios (
+    id integer primary key,
+    nome text not null unique collate nocase,
+    nivel text not null check (nivel in ('a_fundo', 'conhecer')),
+    por_que text not null,
+    descricao text not null default '',
+    linguagem text,
+    licenca text,
+    estrelas integer,
+    topicos text not null default '',
+    enviado_em text,
+    arquivado integer not null default 0,
+    criado_por integer references usuarios(id) on delete set null,
+    criado_em text not null,
+    conferido_em text,
+    problema text
+  );
+  `,
 ];

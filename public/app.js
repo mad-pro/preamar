@@ -1,10 +1,10 @@
 // Melhorias pequenas. Sem este arquivo o site inteiro continua funcionando.
 document.addEventListener('click', async (e) => {
-  const copiar = e.target.closest('[data-copiar]');
+  const copiar = e.target.closest('[data-copiar], [data-copiar-de]');
   if (copiar) {
     const antes = copiar.dataset.rotulo ?? (copiar.dataset.rotulo = copiar.textContent);
     try {
-      await navigator.clipboard.writeText(copiar.dataset.copiar);
+      await navigator.clipboard.writeText(copiar.dataset.copiar ?? document.getElementById(copiar.dataset.copiarDe).value);
       copiar.textContent = 'Copiado';
     } catch {
       copiar.textContent = 'Selecione e copie';
@@ -21,6 +21,27 @@ document.addEventListener('keydown', (e) => {
   for (const menu of document.querySelectorAll('.menu[open]')) {
     menu.open = false;
     menu.querySelector('summary').focus();
+  }
+});
+// Salvar não recarrega a página. Se a rede falhar, o formulário segue o caminho comum.
+document.addEventListener('submit', async (e) => {
+  const botao = e.submitter;
+  if (!botao?.matches('[data-salvar]')) return;
+  e.preventDefault();
+  if (botao.ariaBusy === 'true') return;
+  botao.ariaBusy = 'true';
+  const dados = new URLSearchParams(new FormData(e.target, botao));
+  try {
+    const r = await fetch(e.target.action, { method: 'POST', body: dados, headers: { accept: 'application/json' } });
+    if (!r.ok) throw new Error(String(r.status));
+    const { salva } = await r.json();
+    botao.value = salva ? 'tirar' : 'salvar';
+    botao.querySelector('span').textContent = salva ? 'Salva' : 'Salvar';
+  } catch {
+    botao.removeAttribute('data-salvar');
+    e.target.requestSubmit(botao);
+  } finally {
+    botao.ariaBusy = null;
   }
 });
 // Dois cliques no mesmo botão não enviam duas vezes.
