@@ -1,6 +1,6 @@
 import { XMLParser } from 'fast-xml-parser';
 import { cortar, decodificar, textoPuro } from '../texto.ts';
-import { enderecoCanonico, enderecoLimpo } from './endereco.ts';
+import { enderecoCanonico, enderecoDeImagem, enderecoLimpo } from './endereco.ts';
 
 export interface ItemLido {
   guid: string;
@@ -12,6 +12,8 @@ export interface ItemLido {
   ligacoes: string[];
   pontos?: number;
   discussao?: string;
+  /** A imagem que o feed manda com a notícia. */
+  imagem?: string | null;
 }
 export interface FeedLido {
   titulo: string;
@@ -73,7 +75,32 @@ function ligacoes(conteudo: string, base: string, propria: string): string[] {
   return [...achadas];
 }
 
-function montar(p: { guid: string; link: string; base: string; titulo: string; corpo: string; resumo: string; autor: string; data: string }): ItemLido | null {
+const NAO_E_FOTO = /pixel|spacer|1x1|emoji|smilies|gravatar|avatar|feedburner|doubleclick|shields\.io|badge|\.svg(?:[?#]|$)/i;
+const ehImagem = (tipo?: string, url?: string) => /^image\//i.test(tipo ?? '') || /\.(?:jpe?g|png|webp|gif|avif)(?:[?#]|$)/i.test(url ?? '');
+
+/** A foto que o próprio feed manda com a notícia. Ícone, contador de acesso e figurinha ficam de fora. */
+function imagemDoItem(e: No, texto: string, base: string): string | null {
+  const grupos = lista(campo(e, 'media:group'));
+  const midias = [...lista(campo(e, 'media:content')), ...grupos.flatMap((g) => lista(campo(g, 'media:content')))];
+  const miniaturas = [...lista(campo(e, 'media:thumbnail')), ...[...grupos, ...midias].flatMap((g) => lista(campo(g, 'media:thumbnail')))];
+  const anexos = [...lista(campo(e, 'enclosure')), ...lista(campo(e, 'link')).filter((l) => atributo(l, 'rel') === 'enclosure')];
+  const candidatas = [
+    // O mesmo feed pode mandar a foto em vários tamanhos: a maior primeiro.
+    ...midias.filter((m) => atributo(m, 'medium') === 'image' || ehImagem(atributo(m, 'type'), atributo(m, 'url'))).sort((a, b) => Number(atributo(b, 'width') ?? 0) - Number(atributo(a, 'width') ?? 0)).map((m) => atributo(m, 'url')),
+    ...miniaturas.map((m) => atributo(m, 'url')),
+    ...anexos.filter((m) => ehImagem(atributo(m, 'type'), atributo(m, 'url') ?? atributo(m, 'href'))).map((m) => atributo(m, 'url') ?? atributo(m, 'href')),
+    ...lista(campo(e, 'itunes:image')).map((m) => atributo(m, 'href')),
+    // No texto, imagem com largura ou altura de dois dígitos é ícone ou contador.
+    ...[...texto.matchAll(/<img\b[^>]*>/gi)].filter(([tag]) => !/\b(?:width|height)\s*=\s*["']?\d{1,2}(?!\d)/i.test(tag)).map(([tag]) => /\bsrc\s*=\s*(["'])(.*?)\1/i.exec(tag)?.[2]),
+  ];
+  for (const c of candidatas) {
+    const url = c && !NAO_E_FOTO.test(c) ? enderecoDeImagem(decodificar(c), base) : null;
+    if (url) return url;
+  }
+  return null;
+}
+
+function montar(p: { guid: string; link: string; base: string; titulo: string; corpo: string; resumo: string; autor: string; data: string; imagem?: string | null }): ItemLido | null {
   const url = enderecoLimpo(p.link, p.base);
   const titulo = cortar(textoPuro(p.titulo), 300);
   if (!url || !titulo) return null;
@@ -88,6 +115,7 @@ function montar(p: { guid: string; link: string; base: string; titulo: string; c
     autor: cortar(textoPuro(p.autor), 120) || null,
     publicadaEm: lerData(p.data),
     ligacoes: ligacoes(corpo, url, propria),
+    imagem: p.imagem ?? null,
   };
 }
 
@@ -121,6 +149,7 @@ export function lerFeed(xml: string, endereco: string): FeedLido {
           resumo: html(campo(e, 'summary', 'media:description')),
           autor: html(campo(primeiro(campo(e, 'author')), 'name')),
           data: html(campo(e, 'published', 'updated')),
+          imagem: imagemDoItem(e, html(campo(e, 'content')) + html(campo(e, 'summary')), site ?? endereco),
         });
         return item ? [item] : [];
       }),
@@ -145,6 +174,7 @@ export function lerFeed(xml: string, endereco: string): FeedLido {
         resumo: html(campo(e, 'description')),
         autor: html(campo(e, 'dc:creator')) || html(campo(e, 'author')) || html(campo(e, 'source')),
         data: html(campo(e, 'pubDate', 'dc:date', 'published')),
+        imagem: imagemDoItem(e, html(campo(e, 'content:encoded')) + html(campo(e, 'description')), site ?? endereco),
       });
       return item ? [item] : [];
     }),

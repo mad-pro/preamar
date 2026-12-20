@@ -165,7 +165,11 @@ textarea { resize: vertical; line-height: 1.5; }
 .de-onde { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 10px; font-size: 0.94rem; }
 .de-onde a { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; }
 .de-onde .icone { width: 14px; height: 14px; }
-.fim-da-noticia { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 20px; margin-top: 10px; } .fim-da-noticia .de-onde { margin-top: 0; }
+.capa { cursor: pointer; float: right; width: 32%; max-width: 240px; margin: 4px 0 10px 20px; border-radius: var(--raio); overflow: hidden; background: var(--raso); }
+.destaques .capa { width: 40%; max-width: 320px; }
+.capa img, .capa-grande img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+.capa-grande { margin: 18px 0 6px; max-width: 640px; } .capa-grande img { border-radius: var(--raio); background: var(--raso); } .capa-grande figcaption { margin-top: 6px; font-size: 0.86rem; color: var(--apoio); }
+.fim-da-noticia { clear: both; } .fim-da-noticia { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 20px; margin-top: 10px; } .fim-da-noticia .de-onde { margin-top: 0; }
 .salvar { display: flex; align-items: center; gap: 12px; } .uma-historia .salvar { margin-left: -8px; }
 .suas-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-left: auto; }
 /* estrelas: cada uma é um botão de rádio com a área inteira clicável */
@@ -306,6 +310,7 @@ th { font-weight: 650; color: var(--apoio); font-size: 0.88rem; } td.erro { colo
   .miolo { padding: 24px 18px 56px; } .miolo.site { padding-top: 34px; } .miolo.conta { padding-top: 32px; }
   .some-no-celular { display: none; } .topo-dentro { height: 56px; padding: 0 18px; }
   .mare.larga { display: none; } .mare.estreita { display: block; } .m-nome { font-size: 13px; } .m-hora { font-size: 11px; }
+  .capa { width: 34%; margin-left: 14px; } .destaques .capa { float: none; width: 100%; max-width: none; margin: 0 0 12px; }
   .historia { grid-template-columns: 40px minmax(0, 1fr); gap: 0 12px; padding: 20px 0; } .sonda { align-items: flex-start; } .sonda span { font-size: 1.6rem; } .destaques .sonda span { font-size: 2rem; } .sonda small { font-size: 0.72rem; } .destaques .historia h3 { font-size: 1.3rem; }
   .com-abas { padding-bottom: calc(62px + env(safe-area-inset-bottom)); }
   .abas { position: fixed; inset: auto 0 0; z-index: 25; justify-content: space-around; gap: 0; background: var(--papel); border-top: 1px solid var(--linha); padding-bottom: env(safe-area-inset-bottom); }

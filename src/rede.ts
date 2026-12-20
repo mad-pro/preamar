@@ -71,8 +71,11 @@ export interface RespostaRede {
   url: string;
   cabecalhos: Record<string, string>;
   texto: string;
+  /** Só com comoBytes: o corpo como veio, para imagem. */
+  bytes?: Buffer;
 }
 export interface OpcoesRede {
+  comoBytes?: boolean;
   cabecalhos?: Record<string, string>;
   limiteBytes?: number;
   prazoMs?: number;
@@ -87,11 +90,11 @@ const agentes = {
 
 export function criarBuscador(agenteHttp: string): Buscador {
   return async (endereco, opcoes = {}) => {
-    const { cabecalhos = {}, limiteBytes = 6 * 1024 * 1024, prazoMs = 20_000, redirecionamentos = 5 } = opcoes;
+    const { cabecalhos = {}, limiteBytes = 6 * 1024 * 1024, prazoMs = 20_000, redirecionamentos = 5, comoBytes = false } = opcoes;
     const sinal = AbortSignal.timeout(prazoMs);
     let url = conferirEndereco(endereco);
     for (let salto = 0; ; salto++) {
-      const r = await apresentar(agenteHttp, (agente) => pedir(url, { 'user-agent': agente, 'accept-encoding': 'gzip, br, deflate', ...cabecalhos }, limiteBytes, sinal));
+      const r = await apresentar(agenteHttp, (agente) => pedir(url, { 'user-agent': agente, 'accept-encoding': 'gzip, br, deflate', ...cabecalhos }, limiteBytes, sinal, comoBytes));
       const destino = r.cabecalhos['location'];
       if (![301, 302, 303, 307, 308].includes(r.status) || !destino) return r;
       if (salto >= redirecionamentos) throw new ErroDeRede('redirecionamento', 'O endereço redireciona demais.');
@@ -107,7 +110,7 @@ export async function apresentar(agente: string, pedirComo: (agente: string) => 
 }
 
 /** Um pedido só, sem conferir o endereço. Fora daqui, use criarBuscador. */
-export function pedir(url: URL, headers: Record<string, string>, limite: number, signal: AbortSignal): Promise<RespostaRede> {
+export function pedir(url: URL, headers: Record<string, string>, limite: number, signal: AbortSignal, comoBytes = false): Promise<RespostaRede> {
   return new Promise((resolver, falhar) => {
     const recusar = (e: unknown) => {
       if (e instanceof ErroDeRede) return falhar(e);
@@ -134,7 +137,10 @@ export function pedir(url: URL, headers: Record<string, string>, limite: number,
           recusar(new ErroDeRede('tamanho', 'O arquivo é grande demais.'));
         } else blocos.push(b);
       });
-      corpo.on('end', () => resolver({ status: res.statusCode ?? 0, url: url.href, cabecalhos, texto: paraTexto(Buffer.concat(blocos), cabecalhos['content-type']) }));
+      corpo.on('end', () => {
+        const tudo = Buffer.concat(blocos);
+        resolver({ status: res.statusCode ?? 0, url: url.href, cabecalhos, ...(comoBytes ? { texto: '', bytes: tudo } : { texto: paraTexto(tudo, cabecalhos['content-type']) }) });
+      });
     });
     pedido.on('error', recusar);
     pedido.end();

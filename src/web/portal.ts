@@ -50,7 +50,7 @@ export function rotasDoPortal(s: Sistema) {
   const r = new Hono<Amb>();
   const { db } = s;
   const eu = (c: C) => c.get('usuario')!;
-  for (const p of ['/hoje', '/agora', '/edicoes/*', '/edicoes', '/pesquisa', '/assuntos', '/assuntos/*', '/historias/*', '/para-mim', '/para-mim/*', '/salvas', '/memoria', '/memoria/*', '/repositorios', '/vigias', '/vigias/*', '/fontes', '/fontes/*', '/conexoes', '/conexoes/*', '/conta', '/conta/*', '/assinar/*', '/suporte']) r.use(p, dentro);
+  for (const p of ['/hoje', '/agora', '/edicoes/*', '/edicoes', '/pesquisa', '/assuntos', '/assuntos/*', '/historias/*', '/para-mim', '/para-mim/*', '/salvas', '/memoria', '/memoria/*', '/repositorios', '/vigias', '/vigias/*', '/fontes', '/fontes/*', '/conexoes', '/conexoes/*', '/conta', '/conta/*', '/assinar/*', '/suporte', '/miniaturas/*']) r.use(p, dentro);
 
   /** Os cartões de uma página, cada um sabendo se já está salvo e para onde voltar. */
   const cartoes = (c: C, lista: Cartao[], nivel?: 'h2' | 'h3') => {
@@ -59,7 +59,8 @@ export function rotasDoPortal(s: Sistema) {
     const ids = lista.flatMap((i) => i.id ?? []);
     const notas = avaliacoesDe(db, eu(c).id, ids);
     const esperadas = esperadasPara(db, eu(c), ids, s.agora());
-    return lista.map((i) => desenhar({ ...i, salvar: { salva: salvas.has(i.id ?? 0), voltar, ...i.salvar }, nota: { estrelas: notas.get(i.id ?? 0)?.estrelas ?? null, voltar }, paraVoce: esperadas.get(i.id ?? 0) }, s.agora(), nivel));
+    const capas = s.miniaturas ? new Map(db.todos<{ id: number; miniatura: string; miniatura_de: string | null }>('select id, miniatura, miniatura_de from historias where miniatura is not null and id in (select value from json_each(?))', JSON.stringify(ids)).map((h) => [h.id, h])) : new Map();
+    return lista.map((i) => desenhar({ ...i, ...(capas.has(i.id ?? 0) ? { miniatura: `/miniaturas/${capas.get(i.id ?? 0)!.miniatura}.webp`, miniaturaDe: capas.get(i.id ?? 0)!.miniatura_de } : {}), salvar: { salva: salvas.has(i.id ?? 0), voltar, ...i.salvar }, nota: { estrelas: notas.get(i.id ?? 0)?.estrelas ?? null, voltar }, paraVoce: esperadas.get(i.id ?? 0) }, s.agora(), nivel));
   };
   const daqui = (c: C) => { const u = new URL(c.req.url); u.searchParams.delete('ok'); return u.pathname + u.search; };
 
@@ -177,6 +178,7 @@ export function rotasDoPortal(s: Sistema) {
         <p class="dia">${categorias[p.categoria]}</p>
         <h1>${p.titulo}</h1>
         <p class="linha-do-selo">${selo(p.evidencia)}<time datetime="${p.quando}">${dataHora(p.quando, agora)}</time></p>
+        ${h.miniatura && s.miniaturas ? html`<figure class="capa-grande"><img src="/miniaturas/${h.miniatura}.webp" width="640" height="360" alt="" decoding="async" /><figcaption>Imagem: ${h.miniatura_de ?? 'fonte da notícia'}</figcaption></figure>` : ''}
         ${p.resumo ? html`<p class="${p.sintese ? 'resumo' : 'resumo original'}">${p.resumo}</p>` : ''}
         ${p.sintese ? '' : html`<p class="miudo">Trecho do texto original. A tradução sai em alguns minutos.</p>`}
         ${p.importa ? html`<p class="importa"><strong>Por que importa</strong> ${p.importa}</p>` : ''}
@@ -190,6 +192,15 @@ export function rotasDoPortal(s: Sistema) {
         ${edicoes.length ? html`<p class="miudo">Saiu em: ${edicoes.map((e, i) => html`${i ? ', ' : ''}<a href="/edicoes/${e.data}/${e.periodo}">${nomesDePeriodo[e.periodo].toLowerCase()} de ${dataPorExtenso(e.data)}</a>`)}.</p>` : ''}
       </article>`,
     });
+  });
+
+  /** A imagem só sai para quem pode ver alguma notícia que a usa. Fonte própria continua só de quem cadastrou. */
+  r.get('/miniaturas/:arquivo', (c) => {
+    const chave = /^([a-f0-9]{32})\.webp$/.exec(c.req.param('arquivo'))?.[1];
+    const visivel = chave && db.um('select 1 from historias where miniatura = ? and (usuario_id is null or usuario_id = ?) limit 1', chave, eu(c).id);
+    const dados = visivel ? s.miniaturas?.ler(chave) : undefined;
+    if (!dados) return c.notFound();
+    return c.body(new Uint8Array(dados), 200, { 'content-type': 'image/webp', 'cache-control': 'private, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' });
   });
 
   r.post('/historias/:id/salvar', async (c) => {

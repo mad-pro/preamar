@@ -226,6 +226,9 @@ export interface Cartao {
   nota?: { estrelas: number | null; voltar: string };
   /** A nota que o sistema espera dela, e o que pesa nisso. */
   paraVoce?: NotaEsperada | undefined;
+  /** O endereço da imagem pequena e o veículo que a publicou. */
+  miniatura?: string | null;
+  miniaturaDe?: string | null;
 }
 export interface NotaEsperada {
   estrelas: number;
@@ -277,9 +280,11 @@ export function cartao(i: Cartao, agora: Date, nivel: 'h2' | 'h3' = 'h3'): Html 
   const veiculos = umaPorVeiculo(i.fontes);
   const visiveis = veiculos.slice(0, maisFontes);
   const resto = veiculos.length - visiveis.length;
-  return html`<article class="historia"${raw(i.nota && i.id ? ` data-historia="${i.id}"` : '')}>
+  const capa = i.miniatura && i.id;
+  return html`<article class="historia${capa ? ' com-capa' : ''}"${raw(i.nota && i.id ? ` data-historia="${i.id}"` : '')}>
     <p class="sonda" title="${plural(i.veiculos, 'fonte fala disso', 'fontes falam disso')}"><span>${i.veiculos}</span><small>${i.veiculos === 1 ? 'fonte' : 'fontes'}</small></p>
     <div class="historia-texto">
+      ${capa ? html`<div class="capa"><img src="${i.miniatura}" width="640" height="360" alt="" loading="lazy" decoding="async" title="${i.miniaturaDe ? `Imagem: ${i.miniaturaDe}` : ''}" /></div>` : ''}
       ${nivel === 'h2' ? html`<h2>${titulo}</h2>` : html`<h3>${titulo}</h3>`}
       <p class="linha-do-selo">${selo(i.evidencia)}${i.paraVoce ? seloDeNota(i.paraVoce) : ''}${(i.marcas ?? []).map((m) => html`<span class="marca">${m}</span>`)}<time datetime="${i.quando}" title="${dataHora(i.quando, agora)}">${estimada ? 'visto ' : ''}${haQuanto(i.quando, agora)}</time>${i.mostrarCategoria ? html`<span>${categorias[i.categoria]}</span>` : ''}</p>
       ${i.resumo ? html`<p class="${i.sintese ? 'resumo' : 'resumo original'}">${i.resumo}</p>` : ''}

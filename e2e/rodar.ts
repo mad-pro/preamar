@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { existsSync, globSync, mkdirSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { chromium, type Browser, type Page } from 'playwright';
+import sharp from 'sharp';
 import { vezAtual, publicar } from '../src/edicoes/publicar.ts';
+import { carregarSharp, encolher } from '../src/imagens/miniaturas.ts';
 import { gravarSintese } from '../src/redacao/redator.ts';
 import type { Buscador } from '../src/rede.ts';
 import { acervo, em, historia, AGORA } from '../test/apoio.ts';
@@ -34,6 +36,15 @@ const ids = [
 ids.slice(0, 3).forEach((id, i) => gravarSintese(s.db, id, { titulo: s.db.um<{ titulo: string }>('select titulo from historias where id = ?', id)!.titulo, resumo: 'O recurso chega primeiro para contas de empresa. A fabricante diz que o preço não muda e que o teste vai até março.', importa: i ? '' : 'Quem digita nota à mão pode testar com dez notas antes de decidir.', categoria: 'ferramentas', relevancia: i ? 'media' : 'alta' }, 'teste', AGORA));
 await publicar({ db: s.db, redator: null, agora: () => AGORA }, vezAtual(AGORA));
 historia(s.db, 'Kimi chega aos hospitais de Recife', { quando: em(-0.2), peso: 5 });
+// Imagens em três das quatro notícias, para ver o cartão com e sem foto.
+const cena = (a: string, b: string, n: number) =>
+  sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675"><defs><linearGradient id="g" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="1200" height="675" fill="url(#g)"/>${Array.from({ length: 7 }, (_, i) => `<circle cx="${(i * 173 + n * 91) % 1200}" cy="${(i * 97 + n * 53) % 675}" r="${60 + ((i * 37 + n) % 90)}" fill="#fff" fill-opacity="0.${2 + (i % 5)}"/>`).join('')}</svg>`)).png().toBuffer();
+const reduzir = (await carregarSharp())!;
+for (const [n, [id, de, a, b]] of ([[ids[0]!, 'The Verge', '#1c6f8c', '#f4e3ad'], [ids[2]!, 'Olhar Digital', '#a3125c', '#14212b'], [ids[3]!, 'The Decoder', '#7db9ce', '#465a66']] as const).entries()) {
+  const m = (await encolher(reduzir, await cena(a, b, n)))!;
+  s.sistema.miniaturas!.guardar(m.chave, m.dados, AGORA);
+  s.db.rodar('update historias set miniatura = ?, miniatura_de = ? where id = ?', m.chave, de, id);
+}
 
 const instalado = existsSync(chromium.executablePath()) ? undefined : globSync(`${homedir()}/Library/Caches/ms-playwright/chromium_headless_shell-*/*/{chrome-headless-shell,headless_shell}`)[0];
 const navegador: Browser = await chromium.launch(instalado ? { executablePath: instalado } : {});
@@ -115,6 +126,19 @@ await passo('primeira conta administra o sistema', async () => {
   await conferir(pc, 'hoje');
 });
 for (const [c, n] of [['/agora', 'agora'], ['/edicoes', 'edicoes'], ['/edicoes/2026-12-18/noite', 'edicao-antiga'], ['/assuntos', 'assuntos'], ['/assuntos/gemini', 'assunto'], [`/historias/${ids[0]}`, 'historia'], ['/para-mim', 'para-mim-vazio'], ['/para-mim/prompt', 'prompt-vazio'], ['/salvas', 'salvas-vazias'], ['/memoria', 'memoria-vazia'], ['/repositorios', 'repositorios-vazio'], ['/vigias', 'vigias'], ['/fontes', 'fontes'], ['/conexoes', 'conexoes'], ['/conta', 'conta'], ['/suporte', 'suporte'], ['/planos', 'planos'], ['/ajuda', 'ajuda'], ['/ajuda/ferramentas', 'ajuda-ferramentas'], ['/ajuda/claude', 'ajuda-claude'], ['/ajuda/memoria', 'ajuda-memoria'], ['/ajuda/filtro', 'ajuda-filtro'], ['/termos', 'termos'], ['/privacidade', 'privacidade'], ['/reembolso', 'reembolso'], ['/painel', 'painel'], ['/painel/fontes', 'painel-fontes'], ['/painel/pessoas', 'painel-pessoas'], ['/painel/mensagens', 'painel-mensagens'], ['/painel/repositorios', 'painel-repositorios'], ['/painel/lacunas', 'painel-lacunas'], ['/painel/emails', 'painel-emails']] as const) await ver(c, n);
+
+await passo('imagens: carregam no cartão e na página, com crédito', async () => {
+  await pc.goto('/hoje');
+  const capas = await pc.locator('.capa img').all();
+  assert.ok(capas.length >= 3, `mostrou ${capas.length} imagens`);
+  for (const img of capas) {
+    await img.scrollIntoViewIfNeeded();
+    const largura = await img.evaluate((e: HTMLImageElement) => (e.complete ? e.naturalWidth : new Promise<number>((ok) => { e.addEventListener('load', () => ok(e.naturalWidth)); e.addEventListener('error', () => ok(0)); })));
+    assert.equal(largura, 640, 'a imagem carregou inteira');
+  }
+  await pc.goto(`/historias/${ids[0]}`);
+  await pc.getByText('Imagem: The Verge').waitFor();
+});
 
 await passo('pesquisa: encontra, mostra o saldo e não cobra de novo', async () => {
   await pc.goto('/pesquisa');

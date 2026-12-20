@@ -164,13 +164,14 @@ function guardar(db: Banco, fonte: Fonte, itens: ItemLido[], agora: Date): numbe
       const antiga = db.um<{ id: number }>('select id from publicacoes where fonte_id = ? and (guid = ? or url_canonica = ?)', fonte.id, i.guid, canonica);
       if (antiga) {
         if (i.pontos !== undefined) db.rodar('update publicacoes set pontos = ? where id = ?', i.pontos, antiga.id);
+        if (i.imagem) db.rodar('update publicacoes set imagem = ? where id = ? and imagem is null', i.imagem, antiga.id);
         continue;
       }
       const ignorada = i.semData && primeiraLeitura;
       db.rodar(
-        `insert into publicacoes (fonte_id, guid, url, url_canonica, titulo, trecho, autor, publicada_em, coletada_em, pontos, discussao, ligacoes, data_estimada, ignorada)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        fonte.id, i.guid, i.url, canonica, i.titulo, i.trecho, i.autor, i.quando, agora, i.pontos, i.discussao, JSON.stringify(i.ligacoes), i.semData ? 1 : i.soDia ? 2 : 0, ignorada,
+        `insert into publicacoes (fonte_id, guid, url, url_canonica, titulo, trecho, autor, publicada_em, coletada_em, pontos, discussao, ligacoes, data_estimada, ignorada, imagem)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        fonte.id, i.guid, i.url, canonica, i.titulo, i.trecho, i.autor, i.quando, agora, i.pontos, i.discussao, JSON.stringify(i.ligacoes), i.semData ? 1 : i.soDia ? 2 : 0, ignorada, i.imagem ?? null,
       );
       if (!ignorada) novas++;
     }

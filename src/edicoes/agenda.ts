@@ -10,6 +10,7 @@ import { temParaTraduzir, traduzirPendentes } from '../redacao/traducao.ts';
 import type { Buscador } from '../rede.ts';
 import { apresentarPendentes } from '../repositorios/apresentar.ts';
 import { atualizarRepositorios } from '../repositorios/repositorios.ts';
+import { limparMiniaturas, prepararMiniaturas, temMiniaturaPendente, type Miniaturas } from '../imagens/miniaturas.ts';
 import { HORA, MINUTO } from '../tempo.ts';
 import { peso, publicar, reunirRepetidas, ultimaEdicao, vezAtual, type Historia } from './publicar.ts';
 
@@ -19,6 +20,9 @@ export interface ContextoDaAgenda {
   redator: Redator | null;
   agora: () => Date;
   coletaMinutos: number;
+  miniaturas?: Miniaturas | null;
+  /** Como o leitor se apresenta aos sites, para ler o robots.txt de cada um. */
+  agente?: string;
 }
 
 /** Nota a partir da qual a notícia ganha texto próprio sem esperar a próxima edição. */
@@ -39,6 +43,7 @@ export class Agenda {
   #relogio: NodeJS.Timeout | undefined;
   #ocupada = false;
   #semTraduzirAte = 0;
+  #ultimasMiniaturas = -Infinity;
 
   constructor(ctx: ContextoDaAgenda) {
     this.#ctx = ctx;
@@ -74,6 +79,19 @@ export class Agenda {
     if (falta) await this.publicar();
     // Por último, para nunca atrasar a edição.
     await this.traduzir();
+    await this.miniaturas();
+  }
+
+  /** Prepara as imagens que faltam, no máximo de dez em dez minutos. Não registra nada quando não há o que fazer. */
+  async miniaturas() {
+    const { db, buscar, agora, miniaturas: guarda = null, agente = 'feed-reader/1.0' } = this.#ctx;
+    const t = agora().getTime();
+    if (!guarda || t - this.#ultimasMiniaturas < 10 * MINUTO || !temMiniaturaPendente(db, agora())) return;
+    this.#ultimasMiniaturas = t;
+    await this.#rodar('miniaturas', async () => {
+      const r = await prepararMiniaturas({ db, buscar, agora, agente, guarda });
+      return { ...(r ?? { aviso: 'A biblioteca de imagens não carregou.' }), apagadas: limparMiniaturas(db, guarda, agora()) };
+    });
   }
 
   /** Passa para o português o que ainda está em outro idioma e dá seção ao resto, aos poucos. Não registra nada quando não há o que fazer. */

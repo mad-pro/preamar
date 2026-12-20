@@ -90,6 +90,8 @@ export interface Historia {
   traducao_resumo: string | null;
   traducao_por: string | null;
   sintese_em: string | null;
+  miniatura: string | null;
+  miniatura_de: string | null;
 }
 
 const CANDIDATAS = 40;

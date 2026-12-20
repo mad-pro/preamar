@@ -202,6 +202,8 @@ Ao ligar um assistente, ele lê as notícias e os dados do plano na sua conta. A
 - **Resend**, se o envio de e-mail estiver ligado: recebe seu e-mail e o texto da mensagem.
 - A empresa que hospeda o servidor.
 
+Quando a notícia tem imagem, o nosso servidor guarda uma cópia pequena dela, com o nome do veículo. A página de um site só é aberta para buscar a imagem de capa quando o robots.txt dele permite. Quem lê recebe a imagem do Preamar e não se conecta aos sites das fontes.
+
 Se você cadastra uma fonte, o site dela recebe o pedido de leitura do nosso servidor, sem nada que identifique você. Os textos dela passam pela inteligência artificial, que traduz, resume e dá a seção, sem dizer quem cadastrou.
 
 ## Cookies

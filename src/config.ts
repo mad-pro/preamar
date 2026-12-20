@@ -23,6 +23,7 @@ const esquema = z.object({
   EMAIL_CONTATO: texto(),
   PROXY: z.preprocess(vazioVira, z.enum(['nao', 'sim']).default('nao')),
   AGENTE_HTTP: z.preprocess(vazioVira, z.string().default('feed-reader/1.0')),
+  MINIATURAS: z.preprocess(vazioVira, z.enum(['ligadas', 'desligadas']).default('ligadas')),
 });
 
 export type Provedor = 'anthropic' | 'mimo';
@@ -67,6 +68,7 @@ export interface Config {
   email: { chave?: string; de?: string; contato?: string };
   proxy: boolean;
   agenteHttp: string;
+  miniaturas: boolean;
 }
 
 export function lerConfig(env: Record<string, string | undefined> = process.env): Config {
@@ -101,5 +103,6 @@ export function lerConfig(env: Record<string, string | undefined> = process.env)
     },
     proxy: e.PROXY === 'sim',
     agenteHttp: e.AGENTE_HTTP,
+    miniaturas: e.MINIATURAS === 'ligadas',
   };
 }

@@ -368,4 +368,19 @@ export const migracoes: readonly string[] = [
   -- As fichas também mudaram de instruções. A antiga fica na tela até a nova chegar.
   update repositorios set apresentado_em = null;
   `,
+  `
+  -- A imagem que o feed manda com a notícia, ou a capa da página quando o site permite ler.
+  alter table publicacoes add column imagem text;
+  alter table publicacoes add column capa_lida integer not null default 0;
+  -- A miniatura da história: a chave no arquivo de miniaturas e o veículo que publicou a imagem.
+  alter table historias add column miniatura text;
+  alter table historias add column miniatura_de text;
+  alter table historias add column miniatura_tentativas integer not null default 0;
+  alter table historias add column miniatura_tentada_em text;
+  create index historias_miniatura on historias(miniatura) where miniatura is not null;
+  -- Imagem que aparece em várias notícias é logotipo ou arte de seção, e não diz nada de nenhuma.
+  create table capas_genericas (chave text primary key, criada_em text not null);
+  -- O robots.txt de cada site, para abrir só o que ele permite.
+  create table robots (site text primary key, regras text not null, valido_ate text not null);
+  `,
 ];

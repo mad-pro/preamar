@@ -104,6 +104,9 @@ O selo sai do tipo e da quantidade de fontes. A inteligência artificial que esc
 ## Quando o selo muda
 Se uma notícia de uma fonte só ganha confirmação, ela pode voltar na edição seguinte marcada como **atualização**. A edição antiga fica como foi publicada.
 
+## De onde vem a imagem
+É a que o veículo publicou com a notícia, no feed ou como capa da página, reduzida e guardada aqui. A página da notícia diz de qual veículo ela veio. O Preamar só abre a página de um site para buscar a capa quando o site permite leitura automática.
+
 ## De onde vem o texto
 O resumo é escrito por inteligência artificial a partir do que as fontes publicaram, e pode errar. O que não entra na edição ganha um resumo curto, traduzido quando é preciso, alguns minutos depois de chegar. O link da fonte está sempre ali. Antes de decidir algo importante, abra o original.`,
     },

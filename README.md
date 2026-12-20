@@ -36,6 +36,8 @@ O teste de telas usa o Chromium do Playwright. Se ele não existir no computador
 7. **Busca** (`src/busca`): procura no acervo e acerta a consulta. Só gasta quando encontra.
 8. **Assistentes** (`src/oauth`, `src/mcp`): login OAuth 2.1 e 22 ferramentas MCP. Quem administra tem mais duas, para a lista de repositórios, e pode somar fonte para todo mundo.
 
+Imagens: a do feed ou, quando o `robots.txt` do site permite, a capa da página (`og:image`), reduzidas para 640 × 360 em WebP e guardadas em `dados/miniaturas.db`, um arquivo à parte que pode ser apagado sem perder nada além delas. `MINIATURAS=desligadas` desliga tudo.
+
 Tudo em um processo, com um banco SQLite em `dados/`. Backup é copiar esse arquivo com o servidor parado, ou `sqlite3 dados/preamar.db ".backup copia.db"` com ele ligado.
 
 ## Resumos em português

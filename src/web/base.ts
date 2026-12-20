@@ -2,6 +2,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { Banco } from '../banco/conexao.ts';
+import type { Miniaturas } from '../imagens/miniaturas.ts';
 import type { Config } from '../config.ts';
 import type { Correio } from '../contas/correio.ts';
 import { Limite } from '../contas/limite.ts';
@@ -20,6 +21,7 @@ export interface Sistema {
   agenda: Agenda;
   redator: Redator | null;
   limites: ReturnType<typeof criarLimites>;
+  miniaturas: Miniaturas | null;
 }
 export type Amb = { Variables: { usuario: Usuario | null; sessao: string | null; ip: string; tema: 'claro' | 'escuro' | null; envia: string } };
 export type C = Context<Amb>;

@@ -14,6 +14,18 @@ export function enderecoCanonico(bruto: string, base?: string): string | null {
   return `${u.hostname.replace(/^www\./, '')}${u.pathname.replace(/\/+$/, '')}${q}`;
 }
 
+/** Endereço de imagem: absoluto e http(s). A busca fica como veio, porque nela vão o tamanho e a assinatura do arquivo. */
+export function enderecoDeImagem(bruto: string, base?: string): string | null {
+  const limpo = bruto.trim();
+  if (!limpo || limpo.length > 2000 || /^data:/i.test(limpo)) return null;
+  try {
+    const u = new URL(limpo, base);
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Endereço para abrir: absoluto, http(s) e sem marcas de rastreio. */
 export function enderecoLimpo(bruto: string, base?: string): string | null {
   let u: URL;

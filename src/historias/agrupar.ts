@@ -307,6 +307,8 @@ export function unir(db: Banco, fica: number, sai: number) {
       fica, sai,
     );
     // A edição publicada guarda o texto dela, mas o link passa a abrir a história que ficou.
+    // A que fica sem imagem herda a da outra.
+    db.rodar('update historias set (miniatura, miniatura_de) = (select miniatura, miniatura_de from historias where id = ?) where id = ? and miniatura is null', sai, fica);
     db.rodar('update edicao_itens set historia_id = ? where historia_id = ?', fica, sai);
     db.rodar('delete from busca where rowid = ?', sai);
     db.rodar('delete from historias where id = ?', sai);

@@ -61,6 +61,13 @@ document.addEventListener('submit', async (e) => {
     form.submit();
   }
 });
+// A imagem do cartão não é um segundo link para o leitor de tela. Com o mouse, clicar nela abre a notícia, como o título.
+document.addEventListener('click', (e) => {
+  const capa = e.target instanceof Element ? e.target.closest('.capa') : null;
+  const titulo = capa?.closest('.historia')?.querySelector('h2 a, h3 a');
+  if (titulo) titulo.click();
+});
+
 // Abrir a matéria original conta como um interesse leve. Só vai qual notícia foi.
 for (const tipo of ['click', 'auxclick']) document.addEventListener(tipo, (e) => {
   const id = e.target.closest('.de-onde a[target], .fio a[target]') && e.target.closest('[data-historia]')?.dataset.historia;

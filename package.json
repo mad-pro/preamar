@@ -1,6 +1,6 @@
 {
   "name": "preamar",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "private": true,
   "description": "Notícias de IA em duas edições por dia, com fonte e data, no navegador ou no seu assistente via MCP",
   "type": "module",
@@ -23,6 +23,7 @@
     "fast-xml-parser": "^5.12.1",
     "hono": "^5.0.3",
     "marked": "^18.4.2",
+    "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {

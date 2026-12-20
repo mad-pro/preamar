@@ -7,6 +7,7 @@ import { semearFontes } from './coleta/coletor.ts';
 import type { Config } from './config.ts';
 import { criarCorreio } from './contas/correio.ts';
 import { Agenda } from './edicoes/agenda.ts';
+import { caminhoDasMiniaturas, Miniaturas } from './imagens/miniaturas.ts';
 import type { Redator } from './redacao/redator.ts';
 import type { Buscador } from './rede.ts';
 import { rotasDeAssistente } from './web/assistentes.ts';
@@ -29,8 +30,9 @@ export function criarApp({ config, buscar, redator = null, agora = () => new Dat
   semearFontes(db, agora());
   // Se o processo caiu no meio de uma tarefa, ela não está mais rodando.
   db.rodar("update execucoes set situacao = 'erro', fim = ?, detalhe = '{\"erro\":\"O servidor foi reiniciado.\"}' where situacao = 'rodando'", agora());
-  const agenda = new Agenda({ db, buscar, redator, agora, coletaMinutos: config.coletaMinutos });
-  const s: Sistema = { db, config, buscar, agora, correio: criarCorreio(db, config, agora), agenda, redator, limites: criarLimites() };
+  const miniaturas = config.miniaturas ? new Miniaturas(caminhoDasMiniaturas(config.banco)) : null;
+  const agenda = new Agenda({ db, buscar, redator, agora, coletaMinutos: config.coletaMinutos, miniaturas, agente: config.agenteHttp });
+  const s: Sistema = { db, config, buscar, agora, correio: criarCorreio(db, config, agora), agenda, redator, limites: criarLimites(), miniaturas };
   const assistentes = rotasDeAssistente(s);
 
   const app = new Hono<Amb>();
@@ -81,6 +83,7 @@ export function criarApp({ config, buscar, redator = null, agora = () => new Dat
       await agenda.parar();
       await assistentes.fechar();
       db.fechar();
+      miniaturas?.fechar();
     },
   };
 }
